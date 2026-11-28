@@ -455,6 +455,159 @@ const SMITH_RECIPES := [
 
 var key_previous := {}
 var name_input: LineEdit
+# Login experimental: o servidor decide se a autenticacao e obrigatoria.
+var login_panel: PanelContainer
+var login_user: LineEdit
+var login_password: LineEdit
+var login_feedback: Label
+var login_button: Button
+var logout_button: Button
+var logout_pending := false
+var logout_wait_seconds := 0.0
+var login_required := false
+var login_authorized := false
+var login_sent_resume := false
+var login_reconnect_wait := 0.0
+var login_last_socket_state := -1
+const LOGIN_CONFIG := "user://account_session.cfg"
+
+func _login_store_token(token: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("session", "token", token)
+	cfg.save(LOGIN_CONFIG)
+
+func _login_clear_token() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("session", "token", "")
+	cfg.save(LOGIN_CONFIG)
+
+func _login_submit() -> void:
+	if logout_pending:
+		return
+	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		login_feedback.text = "Sem ligacao ao servidor."
+		return
+	if login_user.text.strip_edges().is_empty() or login_password.text.is_empty():
+		login_feedback.text = "Preenche utilizador e palavra-passe."
+		return
+	login_feedback.text = "A autenticar..."
+	socket.send_text(JSON.stringify({"type":"auth_login", "username":login_user.text.strip_edges(), "password":login_password.text}))
+	login_password.clear()
+
+func _login_logout() -> void:
+	if logout_pending or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	logout_pending = true
+	logout_wait_seconds = 0.0
+	logout_button.disabled = true
+	logout_button.text = "A terminar sessao..."
+	var result := socket.send_text(JSON.stringify({"type":"auth_logout"}))
+	if result != OK:
+		_login_logout_failed("Nao foi possivel enviar o pedido de logout. Tenta novamente.")
+
+func _login_logout_failed(message: String) -> void:
+	logout_pending = false
+	logout_wait_seconds = 0.0
+	logout_button.disabled = false
+	logout_button.text = "Terminar sessao"
+	login_feedback.text = message
+	login_authorized = false
+	# Sem confirmacao do servidor, nao apagar o token nem assumir revogacao.
+	_login_show()
+
+func _login_logout_complete() -> void:
+	# So chamar depois de receber auth_logged_out do servidor.
+	_login_clear_token()
+	login_authorized = false
+	login_sent_resume = false
+	logout_pending = false
+	socket.close()
+	get_tree().reload_current_scene()
+
+func _login_create_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.035, 0.045, 0.075, 0.94)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(backdrop)
+	login_panel = PanelContainer.new()
+	login_panel.custom_minimum_size = Vector2(420, 290)
+	login_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	login_panel.position = Vector2(-210, -145)
+	backdrop.add_child(login_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	login_panel.add_child(content)
+	var heading := Label.new()
+	heading.text = "CRONICAS DO TRONO FRAGMENTADO"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(heading)
+	login_user = LineEdit.new()
+	login_user.placeholder_text = "Utilizador"
+	content.add_child(login_user)
+	login_password = LineEdit.new()
+	login_password.placeholder_text = "Palavra-passe"
+	login_password.secret = true
+	content.add_child(login_password)
+	login_feedback = Label.new()
+	login_feedback.text = "A ligar ao servidor..."
+	login_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(login_feedback)
+	login_button = Button.new()
+	login_button.text = "Entrar no reino"
+	content.add_child(login_button)
+	login_button.pressed.connect(_login_submit)
+	login_password.text_submitted.connect(func(_value: String): _login_submit())
+	backdrop.visible = false
+	logout_button = Button.new()
+	logout_button.text = "Terminar sessao"
+	logout_button.visible = false
+	logout_button.custom_minimum_size = Vector2(156, 36)
+	layer.add_child(logout_button)
+	logout_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	logout_button.offset_left = -172.0
+	logout_button.offset_top = 12.0
+	logout_button.offset_right = -16.0
+	logout_button.offset_bottom = 48.0
+	logout_button.pressed.connect(_login_logout)
+
+func _login_show() -> void:
+	login_panel.get_parent().visible = true
+	login_user.grab_focus()
+	logout_button.visible = false
+
+func _login_hide() -> void:
+	login_panel.get_parent().visible = false
+	logout_button.visible = login_authorized
+
+func _login_reconnect() -> void:
+	# Um WebSocketPeer fechado nao pode ser reutilizado.
+	socket = WebSocketPeer.new()
+	login_sent_resume = false
+	login_required = true
+	login_authorized = false
+	logout_button.visible = false
+	login_feedback.text = "A ligar ao servidor..."
+	_login_show()
+	var err := socket.connect_to_url("ws://127.0.0.1:8000/ws")
+	if err != OK:
+		login_feedback.text = "Falha de ligacao ao servidor (%s)." % err
+
+func _login_resume() -> void:
+	if login_sent_resume:
+		return
+	login_sent_resume = true
+	var cfg := ConfigFile.new()
+	if cfg.load(LOGIN_CONFIG) == OK:
+		var token := str(cfg.get_value("session", "token", ""))
+		if not token.is_empty():
+			login_feedback.text = "A recuperar sessao..."
+			socket.send_text(JSON.stringify({"type":"auth_resume", "token":token}))
+			return
+	_login_show()
 var pending_new_hero_name: String = ""
 var class_picker: OptionButton
 var saved_hero_picker: OptionButton
@@ -973,6 +1126,12 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	if login_panel != null and login_panel.get_parent().visible:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+		return
 	# A caixa LineEdit consome eventos de teclado; tratar ESC antes da GUI.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible):
 		_cancel_hero_creation()
@@ -1775,6 +1934,7 @@ func _ready() -> void:
 	crafting_audio.volume_db = -13.0
 	add_child(crafting_audio)
 	_build_navigation()
+	_login_create_ui()
 	name_input = LineEdit.new()
 	name_input.position = Vector2(315, 165)
 	name_input.size = Vector2(320, 42)
@@ -1805,9 +1965,7 @@ func _ready() -> void:
 	if cfg.load(HERO_CONFIG) == OK:
 		remembered_hero = str(cfg.get_value("hero", "name", ""))
 		name_input.text = remembered_hero
-	var err := socket.connect_to_url("ws://127.0.0.1:8000/ws")
-	if err != OK:
-		npc_message = "Erro ao iniciar WebSocket: %s" % err
+	_login_reconnect()
 
 var skill_cooldown_left: float = 0.0
 var class_skill_cooldown_left: float = 0.0
@@ -1902,11 +2060,42 @@ func _process(delta: float) -> void:
 		if float(guardian_pulse_warning["remaining"]) <= 0.0:
 			guardian_pulse_warning.clear()
 	socket.poll()
+	var current_socket_state := socket.get_ready_state()
+	if current_socket_state != login_last_socket_state:
+		print("[TRONO WS] estado=", current_socket_state, " autenticado=", login_authorized, " logout=", logout_pending)
+		login_last_socket_state = current_socket_state
 	while socket.get_available_packet_count() > 0:
 		var payload = JSON.parse_string(socket.get_packet().get_string_from_utf8())
 		if typeof(payload) != TYPE_DICTIONARY:
 			continue
+		if str(payload.get("type", "")).begins_with("auth_"):
+			print("[TRONO AUTH] evento=", payload.get("type", ""))
 		match payload.get("type", ""):
+			"auth_required":
+				login_required = true
+				_login_show()
+				_login_resume()
+			"auth_ok":
+				login_authorized = true
+				login_required = true
+				logout_button.visible = true
+				logout_button.disabled = false
+				logout_button.text = "Terminar sessao"
+				if payload.has("token"):
+					_login_store_token(str(payload.get("token", "")))
+				_login_hide()
+			"auth_logged_out":
+				_login_logout_complete()
+				return
+			"auth_error":
+				logout_pending = false
+				login_sent_resume = false
+				logout_button.disabled = false
+				logout_button.text = "Terminar sessao"
+				login_authorized = false
+				_login_clear_token()
+				login_feedback.text = str(payload.get("text", "Credenciais ou sessao invalidas."))
+				_login_show()
 			"hero_name_check":
 				# Respostas atrasadas não podem reabrir a criação cancelada.
 				if not name_input.visible:
@@ -1935,11 +2124,15 @@ func _process(delta: float) -> void:
 				cfg.save(HERO_CONFIG)
 				notice = "A jogar com " + remembered_hero
 			"welcome":
+				if login_authorized:
+					_login_hide()
 				player_id = str(payload.get("id", ""))
+				# Uma nova ligacao deve substituir o estado da sessao anterior.
+				players.clear()
 				# Nao carregar automaticamente: permitir escolher o heroi existente.
 				socket.send_text(JSON.stringify({"type":"list_heroes"}))
 				for p in payload.get("players", []):
-					players[p["id"]] = p
+					players[str(p["id"])] = p
 				_set_monsters(payload.get("monsters", []))
 				for boss in payload.get("monsters", []):
 					if str(boss.get("kind", "")) in ["guardiao", "guardiao_tempestade"] and bool(boss.get("alive", false)):
@@ -2120,6 +2313,26 @@ func _process(delta: float) -> void:
 				dialog_text = str(payload.get("text", ""))
 				npc_message = dialog_speaker + ": " + dialog_text
 				show_dialog = true
+	if logout_pending:
+		logout_wait_seconds += delta
+		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			_login_logout_failed("Ligacao fechada sem confirmacao do logout. A verificar a sessao...")
+		elif logout_wait_seconds > 8.0:
+			_login_logout_failed("O servidor nao confirmou o logout. A verificar a sessao...")
+	if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		login_reconnect_wait += delta
+		if login_reconnect_wait >= 2.0:
+			login_reconnect_wait = 0.0
+			_login_reconnect()
+	elif socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		login_reconnect_wait = 0.0
+	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		if login_panel != null and not login_panel.get_parent().visible:
+			login_feedback.text = "Ligacao interrompida. A tentar recuperar sessao..."
+			_login_show()
+		return
+	if login_panel != null and login_panel.get_parent().visible:
+		return
 	if _pressed_once(KEY_T) and not name_input.visible:
 		auto_combat = not auto_combat
 		auto_target_id = ""
@@ -2223,6 +2436,8 @@ func _process(delta: float) -> void:
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"heal"}))
 		elif leave_key_pressed:
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"leave"}))
+	if login_required and not login_authorized:
+		return
 	if not dungeon_active and not name_input.visible and heal_key_pressed:
 		_hotbar_action(1)
 	auto_attack_elapsed += delta

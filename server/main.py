@@ -1,5 +1,6 @@
 """MVP 0.3 - authoritative demo combat, quests and loot; in-memory, not production auth."""
 import asyncio
+import logging
 import copy
 import json
 import math
@@ -2145,8 +2146,13 @@ async def socket(ws: WebSocket):
                 if p['name']: save_character(p)
                 if technique_active: await status(pid)
                 await broadcast({'type':'monsters','monsters':public_monsters()})
-    except (WebSocketDisconnect, RuntimeError, ValueError):
+    except WebSocketDisconnect:
         pass
+    except (RuntimeError, ValueError):
+        logging.exception("[Trono WS] Ligacao encerrada com erro")
+    except Exception:
+        logging.exception("[Trono WS] Falha inesperada")
+        raise
     finally:
         if joined:
             if p['name']: save_character(p)
