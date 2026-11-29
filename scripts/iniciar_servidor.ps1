@@ -45,10 +45,24 @@ if (-not $ready) {
 Write-Host "[Trono] Servidor de testes ONLINE em http://127.0.0.1:8000/health"
 Write-Host "[Trono] Logs: $logFile e $errFile"
 Write-Host "[Trono] Para parar: parar_servidor.bat"
+# Preferir Godot no PATH; procurar também a instalação local conhecida do projeto.
 $godot = Get-Command godot -ErrorAction SilentlyContinue
-if ($godot -and (Test-Path (Join-Path $root "client\project.godot"))) {
-    Write-Host "[Trono] A abrir o cliente Godot..."
-    Start-Process -FilePath $godot.Source -ArgumentList @("--path",(Join-Path $root "client")) | Out-Null
+$godotPath = if ($godot) { $godot.Source } else { $null }
+if (-not $godotPath) {
+    $candidates = @(
+        (Join-Path $root "Godot_v4.7.2-stable_win64.exe"),
+        "C:\Projects\TronoFragmentado\Godot_v4.7.2-stable_win64.exe"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $godotPath = $candidate
+            break
+        }
+    }
+}
+if ($godotPath -and (Test-Path (Join-Path $root "client\project.godot"))) {
+    Write-Host "[Trono] A abrir o cliente Godot: $godotPath"
+    Start-Process -FilePath $godotPath -ArgumentList @("--path", ('"' + (Join-Path $root "client") + '"')) | Out-Null
 } else {
-    Write-Host "[Trono] Godot nao encontrado no PATH. Abra client\project.godot manualmente."
+    Write-Host "[Trono] Godot nao encontrado. Abra client\project.godot manualmente."
 }
