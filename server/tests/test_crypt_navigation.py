@@ -4,16 +4,16 @@ Executar a partir de server/: python -m unittest discover -s tests -p 'test_cryp
 """
 import unittest
 
-from main import CRYPT_BLOCKS, crypt_next_step, crypt_valid
+from main import CRYPT_BLOCKS, CRYPT_WIDTH, CRYPT_HEIGHT, CRYPT_HERO_START, CRYPT_ENEMY_START, crypt_next_step, crypt_valid
 
 
 class CryptNavigationTests(unittest.TestCase):
     def test_grid_boundaries(self):
-        for cell in [(-1, 2), (10, 2), (1, -1), (1, 5)]:
+        for cell in [(-1, 3), (CRYPT_WIDTH, 3), (1, -1), (1, CRYPT_HEIGHT)]:
             with self.subTest(cell=cell):
                 self.assertFalse(crypt_valid(cell))
         self.assertTrue(crypt_valid((0, 0)))
-        self.assertTrue(crypt_valid((9, 4)))
+        self.assertTrue(crypt_valid((CRYPT_WIDTH - 1, CRYPT_HEIGHT - 1)))
 
     def test_pillars_are_blocked(self):
         for cell in CRYPT_BLOCKS:
@@ -21,7 +21,7 @@ class CryptNavigationTests(unittest.TestCase):
                 self.assertFalse(crypt_valid(cell))
 
     def test_path_never_enters_obstacles(self):
-        start, goal = (1, 2), (8, 2)
+        start, goal = CRYPT_HERO_START, CRYPT_ENEMY_START
         current = start
         visited = {current}
         for _ in range(50):
