@@ -1650,10 +1650,10 @@ async def socket(ws: WebSocket):
                     if abs(dx)+abs(dy) != 1:
                         continue
                     # Corredor por sala: 10 x 5. Os pilares bloqueiam a passagem.
-                    blocks = CRYPT_BLOCKS
                     old = p.get('dungeon_pos',[1,2])
                     nx,ny = int(old[0])+dx,int(old[1])+dy
-                    if 0 <= nx < 10 and 0 <= ny < 5 and (nx,ny) not in blocks and (nx,ny) != tuple(p.get('dungeon_enemy_pos',[8,2])):
+                    # A mesma regra de colisão é usada pela IA e pelo herói.
+                    if crypt_valid((nx,ny)) and (nx,ny) != tuple(p.get('dungeon_enemy_pos',[8,2])):
                         p['dungeon_pos'] = [nx,ny]
                     await status(pid)
                 elif action in ('attack','heal'):
