@@ -770,7 +770,7 @@ async def status(pid):
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
                          'quest': p['quest'], 'kills': p['kills'], 'equipment':p['equipment'],
-                         'name':p['name'], 'combat_class':p.get('combat_class','Guerreiro'), 'skill_mastery':p.get('skill_mastery',{}), 'skill_tree':p.get('skill_tree',{}), 'opened_chests':p.get('opened_chests', []), 'chest_cooldowns':p.get('chest_cooldowns', {}), 'forest_quest':p.get('forest_quest', 'locked'), 'forest_quest_chests':p.get('forest_quest_chests', []), 'guardian_quest':p.get('guardian_quest','locked'), 'guardian_quest_kills':p.get('guardian_quest_kills',0), 'crypt_quest':p.get('crypt_quest','locked'), 'crypt_raiders':p.get('crypt_raiders',0), 'dungeon_stage':p.get('dungeon_run_stage',p.get('dungeon_stage',0)) if p.get('dungeon_active') else p.get('dungeon_stage',0), 'dungeon_claimed':p.get('dungeon_claimed',False), 'dungeon_active':p.get('dungeon_active',False), 'dungeon_enemy_hp':p.get('dungeon_enemy_hp',0), 'dungeon_boss_phase':(3 if int(p.get('dungeon_enemy_hp',260)) <= 85 else (2 if int(p.get('dungeon_enemy_hp',260)) <= 170 else 1)) if int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) == 3 else 0, 'dungeon_enemy_attack_in':max(0.0, float(p.get('dungeon_enemy_next_hit',0.0))-time.monotonic()), 'dungeon_special_cells':p.get('dungeon_special_cells',[]), 'dungeon_special_in':max(0.0,float(p.get('dungeon_special_fire_at',0.0))-time.monotonic()) if p.get('dungeon_special_cells') else 0.0, 'dungeon_pos':p.get('dungeon_pos',[1,2]), 'dungeon_enemy_pos':p.get('dungeon_enemy_pos',[8,2]), 'dungeon_enemy_name':CRYPT_NAMES[min(3,max(0,int(p.get('dungeon_run_stage',p.get('dungeon_stage',0)))))], 'gather_cooldowns':p.get('gather_cooldowns', {}), 'subclass_tool':p.get('subclass_tool'), 'upgrade_levels':p.get('upgrade_levels',{}), 'gear_equipped':p.get('gear_equipped',{}), 'gear_bag':p.get('gear_bag',[]), 'bank_items':p.get('bank_items',{}), 'bank_gear':p.get('bank_gear',[]), 'bank_intro_done':p.get('bank_intro_done',False), 'bank_supply_progress':p.get('bank_supply_progress',{}), 'bank_supply_done':p.get('bank_supply_done',False), 'bell_echo_quest':p.get('bell_echo_quest','locked'), 'rune_ruins_quest':p.get('rune_ruins_quest','locked'), 'rune_watch_quest':p.get('rune_watch_quest','locked'), 'rune_watch_kills':p.get('rune_watch_kills',0), 'professions':{k:profession_progress(int(p.get('professions', {}).get(k, 0))) for k in ('lenhador','mineiro','herbalista')}, 'resource_nodes':available_nodes(p), 'server_time':time.time(), 'attack':17+p['level']*3+bonuses(p)[0], 'defense':bonuses(p)[1]})
+                         'name':p['name'], 'combat_class':p.get('combat_class','Guerreiro'), 'skill_mastery':p.get('skill_mastery',{}), 'skill_tree':p.get('skill_tree',{}), 'opened_chests':p.get('opened_chests', []), 'chest_cooldowns':p.get('chest_cooldowns', {}), 'forest_quest':p.get('forest_quest', 'locked'), 'forest_quest_chests':p.get('forest_quest_chests', []), 'guardian_quest':p.get('guardian_quest','locked'), 'guardian_quest_kills':p.get('guardian_quest_kills',0), 'crypt_quest':p.get('crypt_quest','locked'), 'crypt_raiders':p.get('crypt_raiders',0), 'dungeon_stage':p.get('dungeon_run_stage',p.get('dungeon_stage',0)) if p.get('dungeon_active') else p.get('dungeon_stage',0), 'dungeon_claimed':p.get('dungeon_claimed',False), 'dungeon_active':p.get('dungeon_active',False), 'dungeon_enemy_hp':p.get('dungeon_enemy_hp',0), 'dungeon_boss_phase':(3 if int(p.get('dungeon_enemy_hp',260)) <= 85 else (2 if int(p.get('dungeon_enemy_hp',260)) <= 170 else 1)) if int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) == 3 else 0, 'dungeon_enemy_attack_in':max(0.0, float(p.get('dungeon_enemy_next_hit',0.0))-time.monotonic()), 'dungeon_special_cells':p.get('dungeon_special_cells',[]), 'dungeon_special_in':max(0.0,float(p.get('dungeon_special_fire_at',0.0))-time.monotonic()) if p.get('dungeon_special_cells') else 0.0, 'dungeon_pos':p.get('dungeon_pos',list(CRYPT_HERO_START)), 'dungeon_enemy_pos':p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START)), 'dungeon_enemy_name':CRYPT_NAMES[min(3,max(0,int(p.get('dungeon_run_stage',p.get('dungeon_stage',0)))))], 'gather_cooldowns':p.get('gather_cooldowns', {}), 'subclass_tool':p.get('subclass_tool'), 'upgrade_levels':p.get('upgrade_levels',{}), 'gear_equipped':p.get('gear_equipped',{}), 'gear_bag':p.get('gear_bag',[]), 'bank_items':p.get('bank_items',{}), 'bank_gear':p.get('bank_gear',[]), 'bank_intro_done':p.get('bank_intro_done',False), 'bank_supply_progress':p.get('bank_supply_progress',{}), 'bank_supply_done':p.get('bank_supply_done',False), 'bell_echo_quest':p.get('bell_echo_quest','locked'), 'rune_ruins_quest':p.get('rune_ruins_quest','locked'), 'rune_watch_quest':p.get('rune_watch_quest','locked'), 'rune_watch_kills':p.get('rune_watch_kills',0), 'professions':{k:profession_progress(int(p.get('professions', {}).get(k, 0))) for k in ('lenhador','mineiro','herbalista')}, 'resource_nodes':available_nodes(p), 'server_time':time.time(), 'attack':17+p['level']*3+bonuses(p)[0], 'defense':bonuses(p)[1]})
 
 # MVP 0.9.7: vantagens e resistencias calculadas exclusivamente no servidor.
 # Multiplicadores aplicam-se apenas as habilidades exclusivas de classe.
@@ -848,12 +848,15 @@ async def award_monster_kill(pid, p, m):
     save_character(p)
 
 # MVP 1.0.4: IA tática da Cripta, simulada pelo servidor.
-CRYPT_BLOCKS = {(4, 1), (4, 3), (7, 1), (7, 3)}
+CRYPT_WIDTH, CRYPT_HEIGHT = 12, 7
+CRYPT_HERO_START = (1, 3)
+CRYPT_ENEMY_START = (10, 3)
+CRYPT_BLOCKS = {(4, 1), (4, 5), (7, 1), (7, 5)}
 CRYPT_MAX_HP = (90, 140, 190, 260)
 CRYPT_NAMES = ('Esqueleto Errante', 'Sentinela Ossuda', 'Eco Corrompido', 'Velkran O Guardião da Cripta')
 
 def crypt_valid(cell):
-    return 0 <= cell[0] < 10 and 0 <= cell[1] < 5 and tuple(cell) not in CRYPT_BLOCKS
+    return 0 <= cell[0] < CRYPT_WIDTH and 0 <= cell[1] < CRYPT_HEIGHT and tuple(cell) not in CRYPT_BLOCKS
 
 def crypt_next_step(start, target):
     # BFS evita pilares, sem atravessar paredes nem o jogador.
@@ -912,8 +915,8 @@ async def simulation():
                 stage = int(hero.get('dungeon_run_stage', hero.get('dungeon_stage', 0)))
                 if stage >= 4 or hero.get('hp', 0) <= 0:
                     continue
-                hero_pos = tuple(hero.get('dungeon_pos', [1,2]))
-                enemy_pos = tuple(hero.get('dungeon_enemy_pos', [8,2]))
+                hero_pos = tuple(hero.get('dungeon_pos', list(CRYPT_HERO_START)))
+                enemy_pos = tuple(hero.get('dungeon_enemy_pos', list(CRYPT_ENEMY_START)))
                 # Guardian phases are derived from HP, not saved as extra state.
                 if stage == 3:
                     boss_hp = int(hero.get('dungeon_enemy_hp', 260))
@@ -949,8 +952,7 @@ async def simulation():
                                 offsets += [(-2, 0), (2, 0)]
                             if phase >= 3:
                                 offsets += [(0, -2), (0, 2)]
-                        blocks = {(4, 1), (4, 3), (7, 1), (7, 3)}
-                        hero['dungeon_special_cells'] = [[x + dx, y + dy] for dx, dy in offsets if 0 <= x + dx < 10 and 0 <= y + dy < 5 and (x + dx, y + dy) not in blocks]
+                        hero['dungeon_special_cells'] = [[x + dx, y + dy] for dx, dy in offsets if crypt_valid((x + dx, y + dy))]
                         hero['dungeon_special_fire_at'] = now + (1.4 if stage < 3 else (1.4 - (phase - 1) * 0.15))
                         await send(active_pid, {'type':'notice','text':'ATENCAO: sai das casas vermelhas!'})
 
@@ -1631,8 +1633,8 @@ async def socket(ws: WebSocket):
                     else:
                         p['dungeon_run_stage'] = stage
                     p['dungeon_active'] = True
-                    p['dungeon_pos'] = [1, 2]
-                    p['dungeon_enemy_pos'] = [8, 2]
+                    p['dungeon_pos'] = list(CRYPT_HERO_START)
+                    p['dungeon_enemy_pos'] = list(CRYPT_ENEMY_START)
                     p['dungeon_enemy_next_hit'] = time.monotonic() + 1.8
                     p['dungeon_next_basic_attack'] = 0.0
                     p['dungeon_special_cells'] = []
@@ -1649,11 +1651,11 @@ async def socket(ws: WebSocket):
                     dx, dy = int(msg.get('dx',0)), int(msg.get('dy',0))
                     if abs(dx)+abs(dy) != 1:
                         continue
-                    # Corredor por sala: 10 x 5. Os pilares bloqueiam a passagem.
-                    old = p.get('dungeon_pos',[1,2])
+                    # Corredor por sala: 12 x 7. Os pilares bloqueiam a passagem.
+                    old = p.get('dungeon_pos',list(CRYPT_HERO_START))
                     nx,ny = int(old[0])+dx,int(old[1])+dy
                     # A mesma regra de colisão é usada pela IA e pelo herói.
-                    if crypt_valid((nx,ny)) and (nx,ny) != tuple(p.get('dungeon_enemy_pos',[8,2])):
+                    if crypt_valid((nx,ny)) and (nx,ny) != tuple(p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START))):
                         p['dungeon_pos'] = [nx,ny]
                     await status(pid)
                 elif action in ('attack','heal'):
@@ -1669,8 +1671,8 @@ async def socket(ws: WebSocket):
                         crypt_now = time.monotonic()
                         if crypt_now < float(p.get('dungeon_next_basic_attack', 0.0)):
                             continue
-                        cell = p.get('dungeon_pos',[1,2])
-                        enemy_cell = p.get('dungeon_enemy_pos',[8,2])
+                        cell = p.get('dungeon_pos',list(CRYPT_HERO_START))
+                        enemy_cell = p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START))
                         dungeon_distance = abs(int(cell[0])-int(enemy_cell[0]))+abs(int(cell[1])-int(enemy_cell[1]))
                         crypt_class = str(p.get('combat_class', 'Guerreiro'))
                         crypt_range = 1 if crypt_class == 'Guerreiro' else (3 if crypt_class == 'Arqueiro' else 2)
@@ -1689,8 +1691,8 @@ async def socket(ws: WebSocket):
                         # only exits after the fourth victory or by pressing 3.
                         if stage < 4:
                             p['dungeon_active'] = True
-                            p['dungeon_pos'] = [1, 2]
-                            p['dungeon_enemy_pos'] = [8, 2]
+                            p['dungeon_pos'] = list(CRYPT_HERO_START)
+                            p['dungeon_enemy_pos'] = list(CRYPT_ENEMY_START)
                             p['dungeon_enemy_hp'] = [90, 140, 190, 260][stage]
                             p['dungeon_enemy_next_hit'] = time.monotonic() + 1.8
                             p['dungeon_next_basic_attack'] = 0.0
