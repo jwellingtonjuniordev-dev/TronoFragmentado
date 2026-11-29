@@ -4029,6 +4029,32 @@ func _draw_crypt_dungeon() -> void:
 				draw_line(r.position + Vector2(8, r.size.y - 9), r.position + Vector2(15, r.size.y - 13), Color("1d242c", 0.65), 1.0)
 			if (xx * 3 + yy * 7 + stage) % 9 == 0:
 				draw_line(r.position + Vector2(12, 12), r.position + Vector2(20, 18), Color("242c33", 0.75), 1.5)
+			# Motivos de cada sala ficam sob os personagens e indicadores taticos.
+			# Nao alteram obstaculos nem o estado do servidor.
+			if cell not in blocks:
+				var motif := (xx * 7 + yy * 11) % 17
+				var center := r.position + Vector2(cell_size * 0.5, cell_size * 0.5)
+				if stage == 0 and motif == 2:
+					# Fragmentos de ossos e poeira no Vestibulo.
+					draw_line(center + Vector2(-8, 5), center + Vector2(5, -3), Color("b5a994", 0.48), 2.0)
+					draw_circle(center + Vector2(-8, 5), 2.5, Color("b5a994", 0.44))
+					draw_circle(center + Vector2(5, -3), 2.5, Color("b5a994", 0.44))
+				elif stage == 1 and motif == 5:
+					# Brasao gasto da antiga guarda.
+					draw_rect(Rect2(center + Vector2(-7, -8), Vector2(14, 16)), Color("a38c63", 0.28), false, 2.0)
+					draw_line(center + Vector2(0, -5), center + Vector2(0, 5), Color("c6b48c", 0.36), 2.0)
+				elif stage == 2 and motif == 8:
+					# Runa de eco, pouco luminosa para preservar a leitura do combate.
+					var rune_color := Color("7996b3", 0.32 + 0.08 * sin(animation_time * 1.8 + float(xx)))
+					draw_line(center + Vector2(-7, 7), center + Vector2(0, -8), rune_color, 2.0)
+					draw_line(center + Vector2(0, -8), center + Vector2(7, 7), rune_color, 2.0)
+					draw_line(center + Vector2(-4, 2), center + Vector2(4, 2), rune_color, 2.0)
+				elif stage == 3 and motif == 11:
+					# Sigilo funerario esmeralda do guardiao.
+					var seal_color := Color("5baf90", 0.28)
+					draw_arc(center, 9.0, 0.0, TAU, 16, seal_color, 1.5)
+					draw_line(center + Vector2(-5, 0), center + Vector2(5, 0), seal_color, 1.5)
+					draw_line(center + Vector2(0, -5), center + Vector2(0, 5), seal_color, 1.5)
 			if cell in blocks:
 				draw_rect(r.grow(-4), Color("24282c"))
 				draw_rect(r.grow(-9), Color("7b746b"))
