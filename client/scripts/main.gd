@@ -4007,15 +4007,26 @@ func _draw_crypt_dungeon() -> void:
 	# Highlight attackable cells without changing server-side combat rules.
 	var crypt_class_name := str(profile.get("combat_class", "Guerreiro"))
 	var visible_range := 1 if crypt_class_name == "Guerreiro" else (3 if crypt_class_name == "Arqueiro" else 2)
-	# Crypt masonry: individual stone slabs, pillars, torchlight and visible actors.
-	var torch_positions := [Vector2(172, 172), Vector2(696, 172), Vector2(172, 358), Vector2(696, 358)]
+	# Ambientacao por sala: decoracao apenas visual, sem novas colisoes.
+	var torch_positions := [Vector2(202, 204), Vector2(758, 204), Vector2(202, 408), Vector2(758, 408)]
+	var crypt_bounds := Rect2(origin, Vector2(CRYPT_COLUMNS, CRYPT_ROWS) * cell_size)
+	# Parede e moldura externas: nao ocupam nenhuma celula navegavel.
+	draw_rect(crypt_bounds.grow(7.0), Color("171c24"))
+	draw_rect(crypt_bounds.grow(4.0), Color("776b58"), false, 2.0)
+	draw_rect(crypt_bounds.grow(1.0), Color("1b232d"), false, 2.0)
 	for yy in range(CRYPT_ROWS):
 		for xx in range(CRYPT_COLUMNS):
 			var cell := Vector2i(xx, yy)
 			var r := Rect2(origin + Vector2(xx, yy) * cell_size, Vector2(cell_size - 2, cell_size - 2))
-			var floor_color := Color("343b42") if (xx + yy) % 2 == 0 else Color("3b454c")
+			var stone_base := Color("343b42") if (xx + yy) % 2 == 0 else Color("3b454c")
+			var room_tint := Color("47515b") if stage == 0 else (Color("404b51") if stage == 1 else (Color("414650") if stage == 2 else Color("4b4148")))
+			var floor_color := stone_base.lerp(room_tint, 0.25)
 			draw_rect(r, floor_color)
 			draw_rect(r.grow(-3), Color("52606a", 0.5), false, 1.0)
+			# Juntas de pedra e pequenas marcas sem interferir na leitura dos perigos.
+			draw_line(r.position + Vector2(4, 4), r.position + Vector2(r.size.x - 5, 4), Color("87929b", 0.13), 1.0)
+			if (xx * 11 + yy * 5 + stage * 3) % 13 == 0:
+				draw_line(r.position + Vector2(8, r.size.y - 9), r.position + Vector2(15, r.size.y - 13), Color("1d242c", 0.65), 1.0)
 			if (xx * 3 + yy * 7 + stage) % 9 == 0:
 				draw_line(r.position + Vector2(12, 12), r.position + Vector2(20, 18), Color("242c33", 0.75), 1.5)
 			if cell in blocks:
@@ -4035,7 +4046,8 @@ func _draw_crypt_dungeon() -> void:
 				draw_rect(r.grow(-5), Color("91d3ac", 0.8), false, 2.0)
 	for torch_position in torch_positions:
 		var flame := 4.0 + sin(animation_time * 7.0 + torch_position.x) * 2.0
-		draw_circle(torch_position, 16.0, Color(1.0, 0.55, 0.15, 0.10))
+		draw_circle(torch_position, 23.0, Color(1.0, 0.48, 0.13, 0.07))
+		draw_circle(torch_position, 12.0, Color(1.0, 0.55, 0.15, 0.12))
 		draw_line(torch_position + Vector2(0, 5), torch_position + Vector2(0, 15), Color("886b45"), 4.0)
 		draw_circle(torch_position + Vector2(0, -flame), 5.0, Color("ffc16c"))
 		draw_circle(torch_position + Vector2(0, -flame - 2), 2.5, Color("fff0b1"))
