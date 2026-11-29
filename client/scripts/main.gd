@@ -4093,13 +4093,13 @@ func _draw_crypt_dungeon() -> void:
 	var hero_class := str(profile.get("combat_class", "Guerreiro"))
 	# Usa exatamente o atlas da classe do herói utilizado no mapa exterior.
 	# A posição da grelha é convertida para a âncora dos pés do personagem.
-	_draw_crypt_shadow(hero_center + Vector2(0, 12), 14.0, 5.0, Color(0, 0, 0, 0.5))
+	_draw_crypt_shadow(hero_center + Vector2(0, 19), 14.0, 5.0, Color(0, 0, 0, 0.5))
 	var hero_kind: String = hero_class.to_lower()
 	var hero_moving: bool = dungeon_hero_visual.distance_to(Vector2(dungeon_pos)) > 0.06
 	if not _draw_character_atlas(hero_kind, hero_center + Vector2(0, 19), dungeon_hero_facing, hero_moving, dungeon_attack_flash, 39.0, 48.0):
 		# Fallback para classes sem atlas; evita personagem invisível.
 		draw_texture_rect(hero_unarmed_sprite, Rect2(hero_center + Vector2(-19, -29), Vector2(38, 48)), false)
-	_draw_crypt_shadow(enemy_center + Vector2(0, 12), 15.0, 5.0, Color(0, 0, 0, 0.5))
+	_draw_crypt_shadow(enemy_center + Vector2(0, 19), 15.0, 5.0, Color(0, 0, 0, 0.5))
 	if stage == 3:
 		# Velkran é exclusivo da última sala; inimigos anteriores não mudam.
 		var boss_attacking: bool = dungeon_enemy_attack_in > 0.0 and dungeon_enemy_attack_in < 0.42 and crypt_gap <= 2
