@@ -181,16 +181,22 @@ var dungeon_active := false
 var dungeon_stage := 0
 var dungeon_enemy_hp := 0
 var dungeon_boss_phase := 0
-var dungeon_pos := Vector2i(1, 2)
-var dungeon_enemy_pos := Vector2i(8, 2)
+const CRYPT_COLUMNS := 12
+const CRYPT_ROWS := 7
+const CRYPT_CELL_SIZE := 42.0
+const CRYPT_ORIGIN := Vector2(228, 151)
+const CRYPT_HERO_START := Vector2i(1, 3)
+const CRYPT_ENEMY_START := Vector2i(10, 3)
+var dungeon_pos := CRYPT_HERO_START
+var dungeon_enemy_pos := CRYPT_ENEMY_START
 var dungeon_enemy_name := "Esqueleto Errante"
 # MVP 1.1.0.7.8: orientação visual da cripta, independente do combate no servidor.
 var dungeon_hero_facing := "down"
 var dungeon_boss_facing := "down"
 var dungeon_walk_timer := 0.0
 var dungeon_click_path: Array[Vector2i] = []
-var dungeon_hero_visual := Vector2(1, 2)
-var dungeon_enemy_visual := Vector2(8, 2)
+var dungeon_hero_visual := Vector2(CRYPT_HERO_START)
+var dungeon_enemy_visual := Vector2(CRYPT_ENEMY_START)
 var dungeon_visual_stage := -1
 var dungeon_hit_flash := 0.0
 var dungeon_enemy_attack_in := 0.0
@@ -1258,10 +1264,10 @@ func _input(event: InputEvent) -> void:
 				return
 	if dungeon_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not name_input.visible:
 		var crypt_mouse := get_global_mouse_position()
-		var crypt_origin := Vector2(195, 151)
-		var crypt_rect := Rect2(crypt_origin, Vector2(480, 240))
+		var crypt_origin := CRYPT_ORIGIN
+		var crypt_rect := Rect2(crypt_origin, Vector2(CRYPT_COLUMNS, CRYPT_ROWS) * CRYPT_CELL_SIZE)
 		if crypt_rect.has_point(crypt_mouse):
-			var destination := Vector2i(int((crypt_mouse.x - crypt_origin.x) / 48.0), int((crypt_mouse.y - crypt_origin.y) / 48.0))
+			var destination := Vector2i(int((crypt_mouse.x - crypt_origin.x) / CRYPT_CELL_SIZE), int((crypt_mouse.y - crypt_origin.y) / CRYPT_CELL_SIZE))
 			dungeon_auto_route.clear()
 			dungeon_manual_pause = 1.2
 			dungeon_click_path = _crypt_find_path(dungeon_pos, destination)
@@ -2160,8 +2166,8 @@ func _process(delta: float) -> void:
 				dungeon_stage = new_crypt_stage
 				if dungeon_visual_stage != dungeon_stage:
 					dungeon_visual_stage = dungeon_stage
-					dungeon_hero_visual = Vector2(1, 2)
-					dungeon_enemy_visual = Vector2(8, 2)
+					dungeon_hero_visual = Vector2(CRYPT_HERO_START)
+					dungeon_enemy_visual = Vector2(CRYPT_ENEMY_START)
 					dungeon_last_enemy_hp = -1
 				var crypt_hp := int(payload.get("dungeon_enemy_hp", 0))
 				if dungeon_active and dungeon_last_enemy_hp > crypt_hp and crypt_hp > 0:
@@ -2181,7 +2187,7 @@ func _process(delta: float) -> void:
 						dungeon_special_cells.append(Vector2i(int(warning_cell[0]), int(warning_cell[1])))
 				dungeon_last_enemy_hp = crypt_hp
 				var old_crypt_pos: Vector2i = dungeon_pos
-				var crypt_cell: Array = payload.get("dungeon_pos", [1, 2])
+				var crypt_cell: Array = payload.get("dungeon_pos", [CRYPT_HERO_START.x, CRYPT_HERO_START.y])
 				if crypt_cell.size() >= 2:
 					dungeon_pos = Vector2i(int(crypt_cell[0]), int(crypt_cell[1]))
 				var hero_step: Vector2i = dungeon_pos - old_crypt_pos
@@ -2193,7 +2199,7 @@ func _process(delta: float) -> void:
 					dungeon_click_path.pop_front()
 				if not dungeon_auto_route.is_empty() and dungeon_pos == dungeon_auto_route[0]:
 					dungeon_auto_route.pop_front()
-				var enemy_cell: Array = payload.get("dungeon_enemy_pos", [8, 2])
+				var enemy_cell: Array = payload.get("dungeon_enemy_pos", [CRYPT_ENEMY_START.x, CRYPT_ENEMY_START.y])
 				if enemy_cell.size() >= 2:
 					dungeon_enemy_pos = Vector2i(int(enemy_cell[0]), int(enemy_cell[1]))
 				dungeon_enemy_name = str(payload.get("dungeon_enemy_name", "Inimigo"))
@@ -3924,7 +3930,7 @@ func _draw_monster(m: Dictionary) -> void:
 func _crypt_find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var obstacles := [Vector2i(4, 1), Vector2i(4, 3), Vector2i(7, 1), Vector2i(7, 3)]
-	if goal.x < 0 or goal.x >= 10 or goal.y < 0 or goal.y >= 5 or goal in obstacles or goal == dungeon_enemy_pos:
+	if goal.x < 0 or goal.x >= CRYPT_COLUMNS or goal.y < 0 or goal.y >= CRYPT_ROWS or goal in obstacles or goal == dungeon_enemy_pos:
 		return result
 	var queue: Array[Vector2i] = [start]
 	var previous := {start: start}
@@ -3935,7 +3941,7 @@ func _crypt_find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 			break
 		for direction in directions:
 			var next_cell: Vector2i = current + direction
-			if next_cell.x >= 0 and next_cell.x < 10 and next_cell.y >= 0 and next_cell.y < 5 and next_cell not in obstacles and next_cell != dungeon_enemy_pos and not previous.has(next_cell):
+			if next_cell.x >= 0 and next_cell.x < CRYPT_COLUMNS and next_cell.y >= 0 and next_cell.y < CRYPT_ROWS and next_cell not in obstacles and next_cell != dungeon_enemy_pos and not previous.has(next_cell):
 				previous[next_cell] = current
 				queue.append(next_cell)
 	if not previous.has(goal):
@@ -3963,7 +3969,7 @@ func _crypt_find_attack_route(start: Vector2i, enemy: Vector2i, attack_range: in
 			break
 		for direction in directions:
 			var candidate: Vector2i = current + direction
-			if candidate.x < 0 or candidate.x >= 10 or candidate.y < 0 or candidate.y >= 5:
+			if candidate.x < 0 or candidate.x >= CRYPT_COLUMNS or candidate.y < 0 or candidate.y >= CRYPT_ROWS:
 				continue
 			if candidate in blocked or candidate == enemy or previous.has(candidate):
 				continue
@@ -3995,16 +4001,16 @@ func _draw_crypt_dungeon() -> void:
 	var stage := clampi(dungeon_stage, 0, 3)
 	draw_string(font, Vector2(125, 96), "CRIPTA DO SINO PARTIDO", HORIZONTAL_ALIGNMENT_LEFT, 700, 23, Color("f1d9a4"))
 	draw_string(font, Vector2(125, 124), "Sala %d/4 - %s" % [stage+1, rooms[stage]], HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("c9e4e2"))
-	var cell_size := 48.0
-	var origin := Vector2(195, 151)
-	var blocks := [Vector2i(4,1), Vector2i(4,3), Vector2i(7,1), Vector2i(7,3)]
+	var cell_size := CRYPT_CELL_SIZE
+	var origin := CRYPT_ORIGIN
+	var blocks := [Vector2i(4,1), Vector2i(4,5), Vector2i(7,1), Vector2i(7,5)]
 	# Highlight attackable cells without changing server-side combat rules.
 	var crypt_class_name := str(profile.get("combat_class", "Guerreiro"))
 	var visible_range := 1 if crypt_class_name == "Guerreiro" else (3 if crypt_class_name == "Arqueiro" else 2)
 	# Crypt masonry: individual stone slabs, pillars, torchlight and visible actors.
 	var torch_positions := [Vector2(172, 172), Vector2(696, 172), Vector2(172, 358), Vector2(696, 358)]
-	for yy in range(5):
-		for xx in range(10):
+	for yy in range(CRYPT_ROWS):
+		for xx in range(CRYPT_COLUMNS):
 			var cell := Vector2i(xx, yy)
 			var r := Rect2(origin + Vector2(xx, yy) * cell_size, Vector2(cell_size - 2, cell_size - 2))
 			var floor_color := Color("343b42") if (xx + yy) % 2 == 0 else Color("3b454c")
