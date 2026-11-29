@@ -3651,7 +3651,7 @@ func _draw_character(pos: Vector2, facing: String, walking: bool, label: String,
 	var drew_new_atlas: bool = false
 	if not npc and label == "Tu":
 		if has_weapon:
-			drew_new_atlas = _draw_character_atlas(class_kind, pos, effective_facing, moving, attack_anim_left, 62.0, 74.0)
+			drew_new_atlas = _draw_character_atlas(class_kind, pos + Vector2(0, 8), effective_facing, moving, attack_anim_left, 62.0, 74.0)
 	if not drew_new_atlas:
 		_draw_sprite(character_sprite, pos, _sprite_direction(effective_facing), moving, actor_key)
 	if not npc and label == "Tu":
@@ -3903,7 +3903,7 @@ func _draw_monster(m: Dictionary) -> void:
 	# Guardiao do Sino Partido: reutiliza o boss e os eventos de ataque existentes.
 	if is_guardian and not is_storm_boss:
 		monster_kind = "guardiao_sino_partido"
-	drew_new_monster = _draw_character_atlas(monster_kind, pos + attack_lunge, str(motion.get("facing", "down")), is_moving, attack_left, visual_width, visual_height)
+	drew_new_monster = _draw_character_atlas(monster_kind, pos + attack_lunge + Vector2(0, 8), str(motion.get("facing", "down")), is_moving, attack_left, visual_width, visual_height)
 	if not drew_new_monster:
 		draw_texture_rect_region(walk_texture, target_rect, Rect2(float(frame_index) * frame_width, 0, frame_width, frame_height))
 	if is_rune_sentinel:
@@ -3929,7 +3929,7 @@ func _draw_monster(m: Dictionary) -> void:
 # MVP 1.0.3: mapa tatico exploravel, movimento por grelha e colisoes no servidor.
 func _crypt_find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var obstacles := [Vector2i(4, 1), Vector2i(4, 3), Vector2i(7, 1), Vector2i(7, 3)]
+	var obstacles := [Vector2i(4, 1), Vector2i(4, 5), Vector2i(7, 1), Vector2i(7, 5)]
 	if goal.x < 0 or goal.x >= CRYPT_COLUMNS or goal.y < 0 or goal.y >= CRYPT_ROWS or goal in obstacles or goal == dungeon_enemy_pos:
 		return result
 	var queue: Array[Vector2i] = [start]
