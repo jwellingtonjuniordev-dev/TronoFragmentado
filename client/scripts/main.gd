@@ -4098,20 +4098,20 @@ func _draw_crypt_dungeon() -> void:
 	var crypt_range := 1 if crypt_class == "Guerreiro" else (3 if crypt_class == "Arqueiro" else 2)
 	var in_attack_range: bool = crypt_distance <= crypt_range
 	var range_text: String = "ALCANCE OK - [1] ATACAR" if in_attack_range else "FORA DE ALCANCE - aproxima-te (distancia %d; max. %d)" % [crypt_distance, crypt_range]
-	draw_string(font, Vector2(125, 393), range_text, HORIZONTAL_ALIGNMENT_LEFT, 720, 16, Color("a6f4b5") if in_attack_range else Color("ffc18d"))
+	draw_string(font, Vector2(125, 466), range_text, HORIZONTAL_ALIGNMENT_LEFT, 720, 16, Color("a6f4b5") if in_attack_range else Color("ffc18d"))
 	var enemy_max: int = [90, 140, 190, 260][stage]
-	var bar := Rect2(270, 416, 400, 14)
+	var bar := Rect2(270, 500, 400, 12)
 	draw_rect(bar, Color("382a33"))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x*clampf(float(dungeon_enemy_hp)/float(enemy_max),0.0,1.0),bar.size.y)),Color("c75b60"))
 	draw_rect(bar, Color("e4c7a2"),false,1.0)
 	var enemy_title: String = "%s: %d/%d HP" % [dungeon_enemy_name, dungeon_enemy_hp, enemy_max]
 	if dungeon_stage == 3 and dungeon_boss_phase > 0:
 		enemy_title += "  |  FASE %d/3" % dungeon_boss_phase
-	draw_string(font, Vector2(270, 410), enemy_title, HORIZONTAL_ALIGNMENT_LEFT, 450, 15, Color("ffb1a3"))
-	draw_string(font, Vector2(125, 471), "WASD / CLIQUE MOVER   [1] ATACAR   [T] AUTO: %s   [2] POCAO   [3] SAIR" % ("ON" if auto_combat else "OFF"), HORIZONTAL_ALIGNMENT_LEFT, 720, 15, Color("d5f0cb"))
+	draw_string(font, Vector2(270, 493), enemy_title, HORIZONTAL_ALIGNMENT_LEFT, 450, 15, Color("ffb1a3"))
+	draw_string(font, Vector2(125, 540), "WASD / CLIQUE MOVER   [1] ATACAR   [T] AUTO: %s   [2] POCAO   [3] SAIR" % ("ON" if auto_combat else "OFF"), HORIZONTAL_ALIGNMENT_LEFT, 720, 15, Color("d5f0cb"))
 	var crypt_help: String = "PERIGO! Sai das celulas vermelhas! %.1f s" % dungeon_special_in if not dungeon_special_cells.is_empty() else "Azul: alcance | Verde: clique | Dourado: AUTO (T) | WASD interrompe."
-	draw_string(font, Vector2(125, 503), crypt_help, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("bac4c4"))
-	draw_string(font, Vector2(125, 533), "Ao vencer, avancas automaticamente para a sala seguinte | [3] sair", HORIZONTAL_ALIGNMENT_LEFT, 720, 12, Color("bac4c4"))
+	draw_string(font, Vector2(125, 563), crypt_help, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("bac4c4"))
+	draw_string(font, Vector2(125, 585), "Ao vencer, avancas automaticamente para a sala seguinte | [3] sair", HORIZONTAL_ALIGNMENT_LEFT, 720, 12, Color("bac4c4"))
 
 
 # MVP 1.0.5.8: presentation-only victory panel; never awards inventory locally.
