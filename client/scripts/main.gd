@@ -221,6 +221,80 @@ var attack_flash_remaining := 0.0
 # Profession effects are visual only. Rewards and respawn remain server-authoritative.
 var gathering_animations: Array = []
 # Sons originais, locais e opcionais. O servidor continua a controlar os resultados.
+const SFX_CONFIG := "user://audio.cfg"
+const SFX_BUS := &"GameSFX"
+const SFX_RATE := 22050
+var sfx_volume := 100
+var feedback_audio: AudioStreamPlayer
+var feedback_sounds: Dictionary = {}
+
+func _make_feedback_sound(duration: float, start_hz: float, end_hz: float, noise_mix: float) -> AudioStreamWAV:
+	var sample_count := roundi(duration * SFX_RATE)
+	var samples := PackedByteArray()
+	samples.resize(sample_count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var phase := 0.0
+	var noise := 0.0
+	for i in range(sample_count):
+		var progress := float(i) / float(sample_count - 1)
+		phase += TAU * lerpf(start_hz, end_hz, progress) / SFX_RATE
+		noise = lerpf(noise, rng.randf_range(-1.0, 1.0), 0.36)
+		var tone := sin(phase) * 0.8 + sin(phase * 2.0) * 0.2
+		var envelope := minf(1.0, progress * 35.0) * pow(1.0 - progress, 2.5)
+		var sample := lerpf(tone, noise, noise_mix) * envelope * 0.65
+		samples.encode_s16(i * 2, roundi(sample * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SFX_RATE
+	stream.data = samples
+	return stream
+
+func _setup_game_audio() -> void:
+	if AudioServer.get_bus_index(SFX_BUS) == -1:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, SFX_BUS)
+	var config := ConfigFile.new()
+	if config.load(SFX_CONFIG) == OK:
+		sfx_volume = clampi(int(config.get_value("audio", "sfx_volume", 100)), 0, 100)
+	_apply_sfx_volume()
+	feedback_sounds = {
+		"sword": _make_feedback_sound(0.18, 290.0, 95.0, 0.82),
+		"bow": _make_feedback_sound(0.23, 390.0, 155.0, 0.56),
+		"spell": _make_feedback_sound(0.31, 390.0, 850.0, 0.16),
+		"hurt": _make_feedback_sound(0.20, 138.0, 57.0, 0.34),
+		"panel": _make_feedback_sound(0.10, 630.0, 440.0, 0.22),
+	}
+	feedback_audio = AudioStreamPlayer.new()
+	feedback_audio.bus = SFX_BUS
+	feedback_audio.volume_db = -12.0
+	add_child(feedback_audio)
+
+func _apply_sfx_volume() -> void:
+	var bus := AudioServer.get_bus_index(SFX_BUS)
+	AudioServer.set_bus_mute(bus, sfx_volume == 0)
+	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.01, sfx_volume / 100.0)))
+
+func _cycle_sfx_volume() -> void:
+	sfx_volume = maxi(0, sfx_volume - 25) if sfx_volume > 0 else 100
+	_apply_sfx_volume()
+	var config := ConfigFile.new()
+	config.set_value("audio", "sfx_volume", sfx_volume)
+	config.save(SFX_CONFIG)
+	_play_feedback("panel")
+	queue_redraw()
+
+func _play_feedback(sound: String) -> void:
+	if feedback_audio != null and sfx_volume > 0:
+		feedback_audio.stream = feedback_sounds[sound]
+		feedback_audio.play()
+
+func _play_basic_attack_audio() -> void:
+	match str(profile.get("combat_class", "Guerreiro")):
+		"Mago": _play_feedback("spell")
+		"Arqueiro": _play_feedback("bow")
+		_: _play_feedback("sword")
+
 var gathering_audio: AudioStreamPlayer
 var crafting_audio: AudioStreamPlayer
 const SFX_CHOP: AudioStream = preload("res://assets/audio/chop.wav")
@@ -1129,6 +1203,10 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+		_cycle_sfx_volume()
+		get_viewport().set_input_as_handled()
+		return
 	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	if login_panel != null and login_panel.get_parent().visible:
@@ -1934,11 +2012,14 @@ func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String, is_
 		inventory_click_targets.append(target)
 
 func _ready() -> void:
+	_setup_game_audio()
 	gathering_audio = AudioStreamPlayer.new()
 	gathering_audio.volume_db = -11.0
+	gathering_audio.bus = SFX_BUS
 	add_child(gathering_audio)
 	crafting_audio = AudioStreamPlayer.new()
 	crafting_audio.volume_db = -13.0
+	crafting_audio.bus = SFX_BUS
 	add_child(crafting_audio)
 	_build_navigation()
 	_login_create_ui()
@@ -2173,6 +2254,7 @@ func _process(delta: float) -> void:
 					dungeon_last_enemy_hp = -1
 				var crypt_hp := int(payload.get("dungeon_enemy_hp", 0))
 				if dungeon_active and dungeon_last_enemy_hp > crypt_hp and crypt_hp > 0:
+					_play_basic_attack_audio()
 					dungeon_hit_flash = 0.25
 					dungeon_attack_flash = 0.35
 					var aim := Vector2(dungeon_enemy_pos - dungeon_pos)
@@ -2223,6 +2305,7 @@ func _process(delta: float) -> void:
 						class_skill_cooldown_left = float(payload.get("cooldown", 7.0))
 					else:
 						skill_cooldown_left = float(payload.get("cooldown", 9.0))
+					_play_feedback("spell")
 					attack_flash_remaining = 0.28
 					attack_anim_left = 0.42
 			"combat_hit":
@@ -2230,6 +2313,7 @@ func _process(delta: float) -> void:
 				_add_combat_effect(hit_pos, ("CRITICO -%d!" if bool(payload.get("critical", false)) else "HIT -%d") % int(payload.get("damage", 0)), Color("ff6f56") if bool(payload.get("critical", false)) else Color("ffdf9b"), 1.5 if bool(payload.get("critical", false)) else 1.0)
 				actor_hurt["m:" + str(payload.get("target_id", ""))] = 0.24
 				if str(payload.get("attacker_id", "")) == player_id:
+					_play_basic_attack_audio()
 					attack_flash_remaining = 0.16
 					attack_anim_left = 0.30
 					if players.has(player_id):
@@ -2284,6 +2368,8 @@ func _process(delta: float) -> void:
 					motion["facing"] = attack_facing
 				_add_combat_effect(damage_at, "MISS" if bool(payload.get("miss", false)) else ("0" if int(payload.get("damage", 0)) == 0 else "HIT -%d" % int(payload.get("damage", 0))), Color("a8c7d4") if bool(payload.get("miss", false)) or int(payload.get("damage", 0)) == 0 else Color("ff8e86"), 1.1)
 				actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.24
+				if str(payload.get("target_id", "")) == player_id and int(payload.get("damage", 0)) > 0:
+					_play_feedback("hurt")
 			"chest_reward":
 				var reward_at := Vector2(float(payload.get("x", 1735.0)), float(payload.get("y", 1060.0)))
 				_add_combat_effect(reward_at, "+%d ouro  +%d XP  +%d pocoes" % [int(payload.get("gold", 0)), int(payload.get("xp", 0)), int(payload.get("potions", 0))], Color("ffdc83"), 1.8)
@@ -2467,6 +2553,7 @@ func _process(delta: float) -> void:
 	var i_down := Input.is_physical_key_pressed(KEY_I)
 	if i_down and not was_i_down:
 		show_inventory = not show_inventory
+		_play_feedback("panel")
 	was_i_down = i_down
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not name_input.visible:
 		if send_elapsed >= 0.05:
@@ -3486,6 +3573,7 @@ func _draw_hud() -> void:
 	draw_string(font, Vector2(252, 594), "T Auto | C Classes | L Talentos | B Armazem | E Falar | I Mochila | M Loja | Q Missoes | P Profissoes", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
 	if auto_combat:
 		draw_string(font, Vector2(760, 558), "AUTO: ON", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("ffbd70"))
+	_draw_panel_text(Vector2(815, 577), "F8 Som %d%%" % sfx_volume, Color("d6e2dc"), 11, 130)
 	# Separador impede que o texto verde invada a barra de XP.
 	draw_line(Vector2(15, 604), Vector2(945, 604), Color("53616b", 0.85), 1)
 	var connected: bool = socket.get_ready_state() == WebSocketPeer.STATE_OPEN
