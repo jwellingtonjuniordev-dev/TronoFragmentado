@@ -192,7 +192,6 @@ var dungeon_enemy_pos := CRYPT_ENEMY_START
 var dungeon_enemy_name := "Esqueleto Errante"
 # MVP 1.1.0.7.8: orientação visual da cripta, independente do combate no servidor.
 var dungeon_hero_facing := "down"
-var dungeon_boss_facing := "down"
 var dungeon_walk_timer := 0.0
 var dungeon_click_path: Array[Vector2i] = []
 var dungeon_hero_visual := Vector2(CRYPT_HERO_START)
@@ -374,10 +373,19 @@ var basic_projectiles: Array = []
 var basic_impacts: Array = []
 var basic_attack_direction := Vector2.RIGHT
 var monster_attack_anim: Dictionary = {}
+var monster_attack_facing: Dictionary = {}
 const MONSTER_ATTACK_DURATION := 0.38
+const CRYPT_ATTACK_DURATION := 0.42
 
 const ACTOR_WALK_EPS := 0.6
 const ACTOR_ANIM_SPEED := 8.0
+
+func _facing_from_vector(direction: Vector2, fallback: String) -> String:
+	if absf(direction.x) > absf(direction.y):
+		return "right" if direction.x > 0.0 else "left"
+	if absf(direction.y) > 0.01:
+		return "down" if direction.y > 0.0 else "up"
+	return fallback
 
 func _track_actor(actor_key: String, world_pos: Vector2, delta: float, fallback_facing: String = "down") -> void:
 	var state: Dictionary = actor_motion.get(actor_key, {})
@@ -389,10 +397,7 @@ func _track_actor(actor_key: String, world_pos: Vector2, delta: float, fallback_
 	var motion_hold: float = maxf(0.0, float(state.get("motion_hold", 0.0)) - delta)
 	if displacement.length() > ACTOR_WALK_EPS:
 		motion_hold = 0.19
-		if absf(displacement.x) > absf(displacement.y):
-			state["facing"] = "right" if displacement.x > 0.0 else "left"
-		else:
-			state["facing"] = "down" if displacement.y > 0.0 else "up"
+		state["facing"] = _facing_from_vector(displacement, fallback_facing)
 	var moving := motion_hold > 0.0
 	state["clock"] = float(state.get("clock", 0.0)) + delta if moving else 0.0
 	state["motion_hold"] = motion_hold
@@ -2043,6 +2048,7 @@ func _process(delta: float) -> void:
 		monster_attack_anim[monster_key] = maxf(0.0, float(monster_attack_anim[monster_key]) - delta)
 		if float(monster_attack_anim[monster_key]) <= 0.0:
 			monster_attack_anim.erase(monster_key)
+			monster_attack_facing.erase(monster_key)
 	for fx_index in range(class_cast_fx.size() - 1, -1, -1):
 		class_cast_fx[fx_index]["elapsed"] = float(class_cast_fx[fx_index]["elapsed"]) + delta
 		if float(class_cast_fx[fx_index]["elapsed"]) >= float(class_cast_fx[fx_index]["duration"]):
@@ -2270,6 +2276,12 @@ func _process(delta: float) -> void:
 				var monster_key := "m:" + str(payload.get("attacker_id", ""))
 				monster_attack_anim[monster_key] = MONSTER_ATTACK_DURATION
 				var damage_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+				var source := Vector2(float(payload.get("attacker_x", damage_at.x)), float(payload.get("attacker_y", damage_at.y)))
+				var motion: Dictionary = actor_motion.get(monster_key, {})
+				var attack_facing := _facing_from_vector(damage_at - source, str(motion.get("facing", "down")))
+				monster_attack_facing[monster_key] = attack_facing
+				if not motion.is_empty():
+					motion["facing"] = attack_facing
 				_add_combat_effect(damage_at, "MISS" if bool(payload.get("miss", false)) else ("0" if int(payload.get("damage", 0)) == 0 else "HIT -%d" % int(payload.get("damage", 0))), Color("a8c7d4") if bool(payload.get("miss", false)) or int(payload.get("damage", 0)) == 0 else Color("ff8e86"), 1.1)
 				actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.24
 			"chest_reward":
@@ -3610,30 +3622,41 @@ func _draw_basic_impacts() -> void:
 				draw_arc(at, radius, -2.5, 0.5, 20, Color(1.0, 0.82, 0.42, alpha), 4.0)
 				draw_line(at + Vector2(-radius * 0.5, -radius * 0.5), at + Vector2(radius * 0.5, radius * 0.5), Color(1.0, 0.95, 0.73, alpha), 2.0)
 
-# Desenha um frame do atlas 8x4 sem alterar o estado do servidor.
-# A animacao de ataque e temporizada pelos eventos de combate existentes.
-func _draw_character_atlas(kind: String, pos: Vector2, facing: String, moving: bool, attack_left: float, width: float, height: float) -> bool:
+# Referências em pixels nos quadros neutros de movimento e de ataque.
+# A escala do ataque aproxima a altura do corpo, preservando o gesto e os efeitos.
+const ATLAS_ATTACK_ALIGNMENT := {
+	"lobo": {"move_y": [156, 156, 133, 134], "attack_y": [149, 144, 114, 110], "scale": 1.04},
+	"saqueador": {"move_y": [151, 151, 148, 145], "attack_y": [145, 148, 144, 142], "scale": 1.10},
+	"sentinela_runica": {"move_y": [152, 150, 147, 147], "attack_y": [151, 150, 143, 144], "scale": 1.0},
+	"guardiao_sino_partido": {"move_y": [149, 148, 145, 145], "attack_y": [142, 144, 138, 136], "scale": 1.08},
+	"guardiao_tempestade": {"move_y": [155, 154, 152, 150], "attack_y": [143, 146, 146, 146], "scale": 1.10},
+	"velkran": {"move_y": [148, 146, 145, 146], "attack_y": [143, 141, 136, 139], "scale": 1.13},
+}
+
+func _draw_character_atlas(kind: String, pos: Vector2, facing: String, moving: bool,
+		attack_left: float, attack_duration: float, width: float, height: float) -> bool:
 	if not character_animation_atlases.has(kind):
 		return false
 	var atlas: Dictionary = character_animation_atlases[kind]
-	var attacking: bool = attack_left > 0.0
+	var attacking := attack_left > 0.0
 	var texture: Texture2D = atlas["attack"] if attacking else atlas["move"]
-	var direction: int = 0
-	match facing:
-		"up": direction = 1
-		"left": direction = 2
-		"right": direction = 3
-	var frame: int = 0
+	var direction := _sprite_direction(facing)
+	var frame := 0
 	if attacking:
-		frame = clampi(int((1.0 - attack_left / 0.42) * 8.0), 0, 7)
+		frame = clampi(int((1.0 - attack_left / attack_duration) * 8.0), 0, 7)
 	elif moving:
 		frame = int(animation_time * 8.0) % 8
-	# Os sprites do Sino Partido usam 8x4 células de 128x140; outros atlases, 160x160.
-	var cell_width: float = float(texture.get_width()) / 8.0 if kind == "guardiao_sino_partido" else 160.0
-	var cell_height: float = float(texture.get_height()) / 4.0 if kind == "guardiao_sino_partido" else 160.0
-	var source := Rect2(frame * cell_width, direction * cell_height, cell_width, cell_height)
-	var destination := Rect2(pos + Vector2(-width * 0.5, -height), Vector2(width, height))
-	draw_texture_rect_region(texture, destination, source)
+	var cell := texture.get_size() / Vector2(8, 4)
+	var source := Rect2(Vector2(frame, direction) * cell, cell)
+	var size := Vector2(width, height)
+	var origin := pos - Vector2(width * 0.5, height)
+	if attacking and ATLAS_ATTACK_ALIGNMENT.has(kind):
+		var alignment: Dictionary = ATLAS_ATTACK_ALIGNMENT[kind]
+		size *= float(alignment["scale"])
+		origin.x = pos.x - size.x * 0.5
+		origin.y += (height * float(alignment["move_y"][direction])
+			- size.y * float(alignment["attack_y"][direction])) / cell.y
+	draw_texture_rect_region(texture, Rect2(origin, size), source)
 	return true
 
 func _draw_character(pos: Vector2, facing: String, walking: bool, label: String, npc: bool) -> void:
@@ -3792,9 +3815,6 @@ func _draw_monster(m: Dictionary) -> void:
 	var is_storm_boss := str(m.get("kind", "")) == "guardiao_tempestade"
 	var is_guardian := str(m.get("kind", "")) in ["guardiao", "guardiao_tempestade"]
 	var is_rune_sentinel := str(m.get("kind", "")) == "sentinela_runica"
-	draw_ellipse_shadow(pos, 18.0)
-	# The server currently does not transmit monster facing/animation state.
-	# Use a subtle idle cycle until monster movement data is expanded.
 	var active_effects: Dictionary = m.get("effects", {})
 	if active_effects.has("stun"):
 		draw_arc(pos + Vector2(0, -48), 22.0, 0.0, TAU, 24, Color("ffdb76"), 3.0)
@@ -3814,18 +3834,13 @@ func _draw_monster(m: Dictionary) -> void:
 		draw_arc(pos + Vector2(0, -32), 45.0, 0.0, TAU, 32, Color("65e6ff") if is_storm_boss else Color("dca5ef"), 2.0)
 	var attack_left := float(monster_attack_anim.get(actor_key, 0.0))
 	var attack_progress := 1.0 - attack_left / MONSTER_ATTACK_DURATION
+	var facing := str(motion.get("facing", "down"))
 	var attack_lunge := Vector2.ZERO
 	if attack_left > 0.0:
-		var facing := str(motion.get("facing", "down"))
-		var attack_direction := Vector2(0, 1)
-		if facing == "up":
-			attack_direction = Vector2(0, -1)
-		elif facing == "left":
-			attack_direction = Vector2(-1, 0)
-		elif facing == "right":
-			attack_direction = Vector2(1, 0)
-		attack_lunge = attack_direction * sin(attack_progress * PI) * (16.0 if is_guardian else 10.0)
-	var visual_texture: Texture2D = visual_wolf_detail if is_wolf else (visual_boss_storm_detail if is_storm_boss else (visual_boss_bell_detail if is_guardian else visual_raider_detail))
+		facing = str(monster_attack_facing.get(actor_key, facing))
+		var direction: Vector2 = [Vector2.DOWN, Vector2.UP, Vector2.LEFT, Vector2.RIGHT][_sprite_direction(facing)]
+		attack_lunge = direction * sin(attack_progress * PI) * (16.0 if is_guardian else 10.0)
+	draw_ellipse_shadow(pos + attack_lunge, 18.0)
 	var visual_width := 105.0 if is_guardian else (65.0 if is_wolf else 57.0)
 	var visual_height := 111.0 if is_guardian else (53.0 if is_wolf else 77.0)
 	var is_moving: bool = bool(motion.get("moving", false))
@@ -3845,18 +3860,18 @@ func _draw_monster(m: Dictionary) -> void:
 	# Guardiao do Sino Partido: reutiliza o boss e os eventos de ataque existentes.
 	if is_guardian and not is_storm_boss:
 		monster_kind = "guardiao_sino_partido"
-	drew_new_monster = _draw_character_atlas(monster_kind, pos + attack_lunge + Vector2(0, 8), str(motion.get("facing", "down")), is_moving, attack_left, visual_width, visual_height)
+	drew_new_monster = _draw_character_atlas(monster_kind, pos + attack_lunge + Vector2(0, 8), facing, is_moving, attack_left, MONSTER_ATTACK_DURATION, visual_width, visual_height)
 	if not drew_new_monster:
 		draw_texture_rect_region(walk_texture, target_rect, Rect2(float(frame_index) * frame_width, 0, frame_width, frame_height))
 	if is_rune_sentinel:
 		draw_arc(pos + Vector2(0, -30) + attack_lunge, 27.0, 0.0, TAU, 28, Color("65d8ff"), 2.0)
 
-	if attack_left > 0.0:
-		var effect_center := pos + Vector2(0, -29) + attack_lunge
-		var effect_radius := 36.0 if is_guardian else 22.0
-		var effect_color := Color("d6a2f7") if is_guardian else (Color("ffcc85") if is_wolf else Color("f3a58d"))
-		draw_arc(effect_center, effect_radius, -1.1 + attack_progress * 1.5, 0.8 + attack_progress * 1.5, 14, effect_color, 3.0)
-		draw_line(effect_center + Vector2(-effect_radius * 0.45, -7), effect_center + Vector2(effect_radius * 0.5, 7), effect_color, 2.0)
+	# Os atlases de espada e magia já incluem seus rastros de ataque.
+	if attack_left > 0.0 and (is_wolf or not drew_new_monster):
+		var effect_center := pos + Vector2(0, -21) + attack_lunge
+		var aim_angle: float = [PI * 0.5, -PI * 0.5, PI, 0.0][_sprite_direction(facing)]
+		draw_arc(effect_center, 22.0, aim_angle - 0.65, aim_angle + 0.65, 14,
+			Color(1.0, 0.8, 0.52, sin(attack_progress * PI)), 3.0)
 	# The boss artwork includes its own weapon; avoid double-drawing a staff.
 	var bar_width := 90.0 if is_guardian else (64.0 if is_rune_sentinel else 40.0)
 	var bar_y := -100.0 if is_guardian else (-79.0 if is_rune_sentinel else -65.0)
@@ -4027,25 +4042,21 @@ func _draw_crypt_dungeon() -> void:
 		var warning_alpha: float = 0.35 + 0.25 * sin(animation_time * 18.0)
 		draw_arc(enemy_center, 24.0, 0.0, TAU, 32, Color(1.0, 0.32, 0.24, warning_alpha + 0.4), 3.0)
 		draw_line(enemy_center + Vector2(-8.0, -31.0), enemy_center + Vector2(8.0, -31.0), Color(1.0, 0.4, 0.27), 3.0)
-	var boss_vector: Vector2 = dungeon_hero_visual - dungeon_enemy_visual
-	if absf(boss_vector.x) > absf(boss_vector.y):
-		dungeon_boss_facing = "right" if boss_vector.x > 0.0 else "left"
-	elif absf(boss_vector.y) > 0.01:
-		dungeon_boss_facing = "down" if boss_vector.y > 0.0 else "up"
 	var hero_feet := hero_center + Vector2(0, 19)
 	_draw_crypt_shadow(hero_feet, 14.0, 5.0, Color(0, 0, 0, 0.5))
 	var hero_moving: bool = dungeon_hero_visual.distance_to(Vector2(dungeon_pos)) > 0.06
 	_draw_local_hero(hero_feet, dungeon_hero_facing, hero_moving, dungeon_attack_flash,
 		Vector2(39, 48), animation_time, Vector2.ZERO)
-	_draw_crypt_shadow(enemy_center + Vector2(0, 19), 15.0, 5.0, Color(0, 0, 0, 0.5))
-	if stage == 3:
-		# Velkran é exclusivo da última sala; inimigos anteriores não mudam.
-		var boss_attacking: bool = dungeon_enemy_attack_in > 0.0 and dungeon_enemy_attack_in < 0.42 and crypt_gap <= 2
-		_draw_character_atlas("velkran", enemy_center + Vector2(0, 19), dungeon_boss_facing, not boss_attacking, dungeon_enemy_attack_in if boss_attacking else 0.0, 76.0, 83.0)
-	else:
-		# Soldados da cripta usam exatamente o atlas direcional do Saqueador.
-		var crypt_attacking: bool = dungeon_enemy_attack_in > 0.0 and dungeon_enemy_attack_in < 0.42 and crypt_gap <= 2
-		_draw_character_atlas("saqueador", enemy_center + Vector2(0, 19), dungeon_boss_facing, not crypt_attacking, dungeon_enemy_attack_in if crypt_attacking else 0.0, 42.0, 54.0)
+	var enemy_feet := enemy_center + Vector2(0, 19)
+	_draw_crypt_shadow(enemy_feet, 15.0, 5.0, Color(0, 0, 0, 0.5))
+	var enemy_motion := Vector2(dungeon_enemy_pos) - dungeon_enemy_visual
+	var enemy_moving := enemy_motion.length() > 0.06
+	var enemy_attacking := dungeon_enemy_hp > 0 and crypt_gap == 1 and dungeon_enemy_attack_in > 0.0 and dungeon_enemy_attack_in <= CRYPT_ATTACK_DURATION
+	var enemy_aim := Vector2(dungeon_pos - dungeon_enemy_pos)
+	var facing := _facing_from_vector(enemy_motion if enemy_moving and not enemy_attacking else enemy_aim, "down")
+	_draw_character_atlas("velkran" if stage == 3 else "saqueador", enemy_feet, facing,
+		enemy_moving, dungeon_enemy_attack_in if enemy_attacking else 0.0, CRYPT_ATTACK_DURATION,
+		76.0 if stage == 3 else 42.0, 83.0 if stage == 3 else 54.0)
 	if dungeon_hit_flash > 0.0:
 		draw_arc(enemy_center, 19.0 + (0.25 - dungeon_hit_flash) * 25.0, 0.0, TAU, 28, Color(1.0, 0.8, 0.35, dungeon_hit_flash * 3.0), 3.0)
 	# Class-specific dungeon attack feedback, aligned with the target.
