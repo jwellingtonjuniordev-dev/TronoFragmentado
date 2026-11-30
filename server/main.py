@@ -19,12 +19,6 @@ WIDTH, HEIGHT = 1920., 1280.
 SPEED_PER_TICK, RADIUS = 14., 11.
 OBSTACLES = [(115, 100, 155, 115), (620, 110, 190, 135), (100, 410, 180, 135), (685, 420, 170, 120)]
 OBSTACLES += [(1110.0, 115.0, 155.0, 115.0), (1450.0, 125.0, 190.0, 135.0), (1100.0, 440.0, 180.0, 135.0), (1500.0, 430.0, 170.0, 120.0), (120.0, 825.0, 155.0, 115.0), (640.0, 825.0, 190.0, 135.0), (120.0, 1070.0, 180.0, 135.0), (685.0, 1070.0, 170.0, 120.0)]
-# Shared scenery coordinates: tree center is the trunk's collision point.
-TREE_TRUNKS = [(45., 103.), (315., 148.), (550., 88.), (885., 128.),
-               (45., 493.), (350., 548.), (610., 538.), (925., 503.)]
-TREE_TRUNKS += [(1020.0, 100.0), (1330.0, 110.0), (1720.0, 100.0), (1850.0, 450.0), (1040.0, 520.0), (1370.0, 565.0), (1710.0, 575.0), (40.0, 790.0), (340.0, 810.0), (580.0, 795.0), (905.0, 815.0), (45.0, 1190.0), (350.0, 1190.0), (620.0, 1210.0), (940.0, 1180.0), (1030.0, 810.0), (1370.0, 830.0), (1710.0, 820.0), (1850.0, 1190.0)]
-TREE_TRUNKS += [(1070.0, 760.0), (1225.0, 860.0), (1435.0, 830.0), (1580.0, 835.0), (1790.0, 840.0), (1850.0, 810.0), (1100.0, 930.0), (1280.0, 910.0), (1480.0, 920.0), (1640.0, 895.0), (1810.0, 950.0), (1080.0, 1100.0), (1230.0, 1160.0), (1410.0, 1110.0), (1600.0, 1150.0), (1800.0, 1150.0)]
-TREE_RADIUS = 13.
 TESSA = (350., 300.)
 BLACKSMITH = (550., 310.)
 BANK_KEEPER = (665., 310.)
@@ -52,94 +46,119 @@ SPAWNS += [(1840., 860., 'guardiao_tempestade')]
 # entirely (visual and collision) for 40 seconds, then respawn at safe new sites.
 CHEST_POSITIONS = [(1735.,1060.), (1170.,1010.), (1030.,665.)]
 RESOURCE_WORLD = {}  # id -> {x,y,kind,ready_at,radius}
-RESOURCE_VERSION = 0
+RESOURCE_LAYOUT_VERSION = '1'
+RESOURCE_TYPES = {'wood': (43, 13.), 'ore': (22, 21.), 'herb': (11, 13.)}
+RESOURCE_DISTRICTS = [(0., 0., 960., 640.), (960., 0., WIDTH, 640.),
+                      (0., 640., 960., HEIGHT), (960., 640., WIDTH, HEIGHT)]
+# Estradas das texturas terrain_0/1/2. A floresta cobre terrain_3.
+PAVED_ROADS = [(440, 0, 528, HEIGHT), (1400, 0, 1488, 640),
+               (0, 278, WIDTH, 366), (0, 918, 960, 1006)]
+# Limites conservadores do trilho em faixas de 40 px de forest_ground.png.
+FOREST_TRAIL = [(122, 262), (174, 310), (222, 350), (262, 381),
+                (293, 400), (312, 412), (324, 420), (332, 429),
+                (341, 444), (356, 471), (383, 506), (418, 550),
+                (462, 606), (518, 659), (571, 709), (621, 755)]
+RESOURCE_EXCLUSIONS = PAVED_ROADS + [
+    (960 + left, 640 + row * 40, 960 + right, 680 + row * 40)
+    for row, (left, right) in enumerate(FOREST_TRAIL)
+] + [(1390, 950, 1700, 1215), (1413, 613, 1477, 678), (450, 970, 510, 1020),
+     (1718, 397, 1762, 482)] + [(x - 7, 661, x + 116, 739) for x in (1140, 1390, 1670)]
 
-def safe_resource(x, y, radius=22., exclude=None, resource_gap=30.):
-    # Apenas a floresta a sudeste; nao criar recursos nas vias de passagem.
-    if x < 960. + radius or y < 640. + radius: return False
-    # Corredor diagonal da estrada florestal (margem de seguranca).
-    if abs(x - (y + 400.)) < radius + 100.: return False
-    if not (65+radius < x < WIDTH-65-radius and 85+radius < y < HEIGHT-65-radius): return False
-    if any(rx-radius-28 < x < rx+rw+radius+28 and ry-radius-28 < y < ry+rh+radius+28 for rx,ry,rw,rh in OBSTACLES): return False
-    if 1390-radius < x < 1700+radius and 950-radius < y < 1215+radius: return False
+
+def safe_resource(x, y, kind, radius, exclude=None, resource_gap=30.):
+    # A copa e a arte da rocha/erva também ficam fora das vias.
+    half_width = 41. if kind == 'wood' else radius * 1.5
+    above = 91. if kind == 'wood' else radius * 2.2
+    below = radius
+    if not (half_width + 12 < x < WIDTH - half_width - 12
+            and above + 12 < y < HEIGHT - below - 12):
+        return False
+    if any(left - half_width - 8 <= x <= right + half_width + 8
+           and top - below - 8 <= y <= bottom + above + 8
+           for left, top, right, bottom in RESOURCE_EXCLUSIONS):
+        return False
+    if any(rx - radius - 28 < x < rx + rw + radius + 28
+           and ry - radius - 52 < y < ry + rh + radius + 28 for rx, ry, rw, rh in OBSTACLES):
+        return False
     if any(math.hypot(x-cx,y-cy)<radius+85 for cx,cy in CHEST_POSITIONS): return False
     if any(math.hypot(x-nx,y-ny)<radius+50 for nx,ny in (TESSA,BLACKSMITH,BANK_KEEPER)): return False
-    # Keep main roads, forest gate and market stalls free.
-    if (260-radius < y < 375+radius and x < 950) or (435-radius < x < 530+radius and y < 635): return False
     if any(math.hypot(x-bx,y-by)<radius+br+14 for bx,by,br in BARRELS): return False
     if any(rx-radius-12 < x < rx+rw+radius+12 and ry-radius-12 < y < ry+rh+radius+12 for rx,ry,rw,rh in FENCES): return False
     if any(math.hypot(x-p['x'], y-p['y']) < radius+35 for p in players.values()): return False
     if any(m['alive'] and math.hypot(x-m['x'], y-m['y']) < radius+35 for m in monsters.values()): return False
-    for node_id, other in RESOURCE_WORLD.items():
-        if node_id != exclude and other['ready_at'] <= time.time() and math.hypot(x-other['x'],y-other['y']) < radius+other['radius']+resource_gap: return False
-    return True
+    return all(node_id == exclude or
+               math.hypot(x - other['x'], y - other['y']) >= radius + other['radius'] + resource_gap
+               for node_id, other in RESOURCE_WORLD.items())
 
-def random_resource_position(radius=22., exclude=None, previous=None):
-    # Procura primeiro posições aleatórias e depois uma grelha determinística.
-    # Reduz apenas o espaçamento entre recursos; nunca permite recursos na estrada.
+
+def random_resource_position(kind, radius, *, exclude=None, previous=None, district=None):
+    world = (0., 0., WIDTH, HEIGHT)
+    bounds = (district, world) if district else (world,)
     for gap in (30., 15., 0.):
-        for _ in range(900):
-            x = random.uniform(960.+radius, WIDTH-85-radius)
-            y = random.uniform(640.+radius, HEIGHT-80-radius)
-            if previous and math.hypot(x-previous[0], y-previous[1]) < 150: continue
-            if safe_resource(x, y, radius, exclude, gap): return round(x,1),round(y,1)
-        for y in range(670, int(HEIGHT-80-radius), 18):
-            for x in range(990, int(WIDTH-85-radius), 18):
-                if previous and math.hypot(x-previous[0], y-previous[1]) < 150: continue
-                if safe_resource(x, y, radius, exclude, gap): return float(x),float(y)
+        for left, top, right, bottom in bounds:
+            for _ in range(600):
+                x = round(random.uniform(left, right), 1)
+                y = round(random.uniform(top, bottom), 1)
+                if previous and math.hypot(x - previous[0], y - previous[1]) < 150:
+                    continue
+                if safe_resource(x, y, kind, radius, exclude, gap):
+                    return x, y
     return None
 
-def init_resources():
+
+def init_resources(saved=None):
+    saved = saved or {}
     RESOURCE_WORLD.clear()
-    kinds = [('wood',13.,[(x,y) for x,y in TREE_TRUNKS]),
-             ('ore',21.,[(x,y) for x,y,_ in ROCKS]+[None]*14),
-             ('herb',13.,[(x,y) for x,y,_ in BUSHES]+[None]*5)]
-    for kind, radius, seeds in kinds:
-        for i, seed in enumerate(seeds):
-            pos = seed if seed and safe_resource(*seed,radius) else random_resource_position(radius)
+    for kind, (count, radius) in RESOURCE_TYPES.items():
+        districts = RESOURCE_DISTRICTS.copy()
+        random.shuffle(districts)
+        for i in range(count):
+            node_id = f'{kind}_{i}'
+            previous = saved.get(node_id, {})
+            district = districts[i % len(districts)]
+            pos = random_resource_position(kind, radius, district=district)
             if pos is None:
-                print('[Trono] Aviso: sem espaço na floresta para', kind, i)
+                # Mantém o recurso invisível até o ciclo normal encontrar espaço.
+                RESOURCE_WORLD[node_id] = {'x': -1000., 'y': -1000., 'kind': kind,
+                                           'radius': radius, 'ready_at': max(time.time() + 5., previous.get('ready_at', 0.))}
                 continue
-            x,y = pos
-            RESOURCE_WORLD[f'{kind}_{i}']={'x':x,'y':y,'kind':kind,'radius':radius,'ready_at':0.}
+            x, y = pos
+            RESOURCE_WORLD[node_id] = {'x': x, 'y': y, 'kind': kind, 'radius': radius,
+                                       'ready_at': previous.get('ready_at', 0.)}
+
 
 def available_nodes(p=None):
-    now=time.time()
     return [{'id':node_id,'x':node['x'],'y':node['y'],'kind':node['kind'],
              'chance':100 if node['kind']=='wood' else (70 if node['kind']=='ore' else 20),
              'radius':node['radius']}
-            for node_id,node in RESOURCE_WORLD.items() if node['ready_at']<=now]
+            for node_id,node in RESOURCE_WORLD.items() if node['ready_at'] == 0.]
 
 def save_world():
     with sqlite3.connect(DB_PATH) as db:
         db.execute('CREATE TABLE IF NOT EXISTS world_state (key TEXT PRIMARY KEY, data TEXT NOT NULL)')
-        db.execute('INSERT INTO world_state(key,data) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data', ('resources',json.dumps(RESOURCE_WORLD)))
+        db.executemany(
+            'INSERT INTO world_state(key,data) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data',
+            [('resources', json.dumps(RESOURCE_WORLD)), ('resource_layout', RESOURCE_LAYOUT_VERSION)],
+        )
+
 
 def load_world():
     with sqlite3.connect(DB_PATH) as db:
         db.execute('CREATE TABLE IF NOT EXISTS world_state (key TEXT PRIMARY KEY, data TEXT NOT NULL)')
-        row=db.execute('SELECT data FROM world_state WHERE key=?',('resources',)).fetchone()
-    if row:
-        try:
-            saved=json.loads(row[0])
-            if isinstance(saved,dict) and saved and all(isinstance(v,dict) for v in saved.values()):
-                RESOURCE_WORLD.clear()
-                RESOURCE_WORLD.update(saved)
-                # Reposiciona recursos antigos que ficaram sobre a estrada.
-                for node_id, node in list(RESOURCE_WORLD.items()):
-                    if not safe_resource(node['x'], node['y'], node.get('radius', 13.), exclude=node_id):
-                        pos = random_resource_position(node.get('radius', 13.), exclude=node_id)
-                        if pos is None:
-                            # Não abortar o arranque; guardar os outros recursos e personagens.
-                            print('[Trono] Aviso: recurso sem posição segura:', node_id)
-                            del RESOURCE_WORLD[node_id]
-                            continue
-                        node['x'], node['y'] = pos
-                save_world()
-                return
-        except (ValueError,TypeError,KeyError): pass
-    init_resources()
+        state = dict(db.execute("SELECT key,data FROM world_state WHERE key IN ('resources', 'resource_layout')"))
+    try:
+        saved = json.loads(state.get('resources', '{}'))
+    except ValueError:
+        saved = {}
+    if not isinstance(saved, dict) or not all(isinstance(node, dict) for node in saved.values()):
+        saved = {}
+    if saved and state.get('resource_layout') == RESOURCE_LAYOUT_VERSION:
+        RESOURCE_WORLD.clear()
+        RESOURCE_WORLD.update(saved)
+        return
+    init_resources(saved)
     save_world()
+
 
 COMBAT_CLASSES = {'Guerreiro': {'attack': 8, 'defense': 7, 'skill_mult': 1.65}, 'Mago': {'attack': 3, 'defense': 1, 'skill_mult': 2.10}, 'Arqueiro': {'attack': 6, 'defense': 3, 'skill_mult': 1.85}}
 
@@ -577,10 +596,6 @@ def distance(a, b):
     return math.hypot(a['x'] - b['x'], a['y'] - b['y'])
 
 # Scene geometry is authoritative on the server and mirrored in the client.
-ROCKS = [(290., 368., 19.), (650., 382., 22.), (540., 480., 16.), (78., 375., 18.)]
-ROCKS += [(1090.0, 355.0, 20.0), (1680.0, 380.0, 21.0), (1180.0, 1040.0, 20.0), (1580.0, 1040.0, 23.0)]
-BUSHES = [(300., 255., 13.), (680., 365., 14.), (565., 510., 12.)]
-BUSHES += [(1320.0, 300.0, 13.0), (1740.0, 480.0, 14.0), (380.0, 1000.0, 14.0)]
 BARRELS = [(295., 220., 12.), (680., 255., 12.)]
 BARRELS += [(1240.0, 265.0, 12.0), (1580.0, 280.0, 12.0), (315.0, 930.0, 12.0)]
 FENCES = [(70., 382., 82., 10.), (690., 405., 65., 10.)]
@@ -594,7 +609,7 @@ def blocked(x, y, radius=RADIUS, ignore_id=None, include_entities=True):
         cx, cy = max(rx, min(x, rx+rw)), max(ry, min(y, ry+rh))
         if (x-cx)**2 + (y-cy)**2 < radius**2:
             return True
-    for tx, ty, tr in BARRELS + [(n['x'],n['y'],n['radius']) for n in RESOURCE_WORLD.values() if n['ready_at'] <= time.time()]:
+    for tx, ty, tr in BARRELS + [(n['x'],n['y'],n['radius']) for n in RESOURCE_WORLD.values() if n['ready_at'] == 0.]:
         if (x-tx)**2 + (y-ty)**2 < (radius+tr)**2:
             return True
     if include_entities:
@@ -884,19 +899,15 @@ async def simulation():
         await asyncio.sleep(.2)
         tick_count += 1
         world_changed = False
-        for resource in RESOURCE_WORLD.values():
+        for node_id, resource in RESOURCE_WORLD.items():
             if resource['ready_at'] and resource['ready_at'] <= time.time():
                 old=(resource['x'],resource['y'])
-                try:
-                    pos = random_resource_position(resource['radius'],previous=old)
-                    if pos is None:
-                        resource['ready_at'] = time.time() + 5.0
-                        continue
-                    nx,ny = pos
-                except RuntimeError:
-                    # Try again later instead of stopping monster respawns.
+                pos = random_resource_position(resource['kind'], resource['radius'],
+                                               exclude=node_id, previous=old)
+                if pos is None:
                     resource['ready_at'] = time.time() + 5.0
                     continue
+                nx, ny = pos
                 resource.update(x=nx,y=ny,ready_at=0.)
                 world_changed=True
         if world_changed:
@@ -1989,7 +2000,7 @@ async def socket(ws: WebSocket):
                 if math.hypot(p['x']-x,p['y']-y)>85.0:
                     await send(pid, {'type':'notice','text':'Aproxima-te do recurso assinalado para recolher.'})
                     continue
-                if node['ready_at'] > time.time():
+                if node['ready_at'] != 0.:
                     await send(pid, {'type':'notice','text':'Recurso temporariamente indisponivel.'})
                     continue
                 node['ready_at']=time.time()+GATHER_COOLDOWN

@@ -1611,7 +1611,11 @@ func _item_icon(item: String) -> String:
 		"Armadura do trono": return "ATR"
 		"Pele de lobo": return "PEL"
 		"Retalho de tecido": return "TEC"
-	return "???"
+	var initials := ""
+	for word in item.split(" ", false):
+		if word.to_lower() not in ["da", "das", "de", "do", "dos", "e"]:
+			initials += word.left(1)
+	return (initials.left(3) if initials.length() > 1 else item.left(3)).to_upper()
 
 func _item_description(item: String) -> String:
 	if EQUIPMENT_COMPARE.has(item) and EQUIPMENT_LEVEL_REQUIREMENTS.has(item):
@@ -2842,16 +2846,23 @@ func _draw() -> void:
 		var equipment: Dictionary = profile.get("equipment", {})
 		_draw_panel_text(Vector2(511, 118), "EQUIPADO  (CLICA PARA RETIRAR)", Color("f3ce80"), 13)
 		var slots := ["weapon", "offhand", "armor"]
-		var labels := ["ARMA", "ESCUDO", "ARMADURA"]
+		var labels := ["ARMA", "SECUNDÁRIO", "ARMADURA"]
 		for i in range(slots.size()):
 			var equipped := _equip_label(equipment.get(slots[i]))
 			var r := Rect2(511 + i * 139, 131, 132, 78)
 			draw_rect(r, Color("2b4041"))
 			draw_rect(r, Color("a98e58"), false, 1.0)
 			_draw_panel_text(r.position + Vector2(7, 20), labels[i], Color("f3ce80"), 11)
-			_draw_panel_text(r.position + Vector2(7, 43), _item_icon(equipped) if equipped != "Nao equipado" else "--", Color.WHITE, 13)
-			if equipped != "Nao equipado":
-				inventory_click_targets.append({"rect":r,"item":equipped,"action":"unequip"})
+			if equipped == "Nao equipado":
+				_draw_panel_text(r.position + Vector2(7, 43), "Vazio", Color("b5c8c0"), 12)
+				continue
+			var icon: Texture2D = official_item_icons.get(equipped, visual_icons.get(equipped))
+			var text_x := 7.0
+			if icon != null:
+				draw_texture_rect(icon, Rect2(r.position + Vector2(5, 28), Vector2(32, 32)), false)
+				text_x = 40.0
+			_draw_dialog_wrapped(r.position + Vector2(text_x, 39), equipped, r.size.x - text_x - 6, 11, 12.0)
+			inventory_click_targets.append({"rect":r,"item":equipped,"action":"unequip"})
 		var active_tool := str(profile.get("subclass_tool", ""))
 		var tool_rect := Rect2(511, 214, 417, 34)
 		draw_rect(tool_rect, Color("2b4041"))
@@ -3171,7 +3182,7 @@ func _draw_lamp_glow(pos: Vector2, radius: float) -> void:
 		draw_circle(pos, radius * fraction, Color(1.0, 0.78, 0.35, 0.015))
 		draw_circle(pos, radius * fraction * 0.65, Color(1.0, 0.87, 0.55, 0.017))
 
-func _draw_dialog_wrapped(origin: Vector2, content: String, max_width: float, font_size: int) -> void:
+func _draw_dialog_wrapped(origin: Vector2, content: String, max_width: float, font_size: int, line_height: float = 21.0) -> void:
 	var font := ThemeDB.fallback_font
 	var line := ""
 	var y := origin.y
@@ -3179,7 +3190,7 @@ func _draw_dialog_wrapped(origin: Vector2, content: String, max_width: float, fo
 		var candidate := word if line.is_empty() else line + " " + word
 		if not line.is_empty() and font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
 			draw_string(font, Vector2(origin.x, y), line, HORIZONTAL_ALIGNMENT_LEFT, max_width, font_size, Color.WHITE)
-			y += 21.0
+			y += line_height
 			line = word
 		else:
 			line = candidate
