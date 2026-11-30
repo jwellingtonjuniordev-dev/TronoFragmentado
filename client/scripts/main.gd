@@ -924,9 +924,6 @@ var district_terrain: Array[Texture2D] = [
 # MVP 1.1.0.7.5: atlas direcionais independentes para movimento e ataque.
 # Ordem provisoria das linhas: baixo, cima, esquerda, direita.
 var character_animation_atlases: Dictionary = {
-	"guerreiro": {"move": preload("res://assets/characters/guerreiro/move.png"), "attack": preload("res://assets/characters/guerreiro/attack.png")},
-	"arqueiro": {"move": preload("res://assets/characters/arqueiro/move.png"), "attack": preload("res://assets/characters/arqueiro/attack.png")},
-	"mago": {"move": preload("res://assets/characters/mago/move.png"), "attack": preload("res://assets/characters/mago/attack.png")},
 	"lobo": {"move": preload("res://assets/characters/lobo/move.png"), "attack": preload("res://assets/characters/lobo/attack.png")},
 	"saqueador": {"move": preload("res://assets/characters/saqueador/move.png"), "attack": preload("res://assets/characters/saqueador/attack.png")},
 	"sentinela_runica": {"move": preload("res://assets/characters/sentinela_runica/move.png"), "attack": preload("res://assets/characters/sentinela_runica/attack.png")},
@@ -935,11 +932,6 @@ var character_animation_atlases: Dictionary = {
 	"velkran": {"move": preload("res://assets/characters/velkran/move.png"), "attack": preload("res://assets/characters/velkran/attack.png")},
 }
 
-var class_hero_sprites: Dictionary = {
-	"Guerreiro": preload("res://assets/visual110/hero_warrior.png"),
-	"Arqueiro": preload("res://assets/visual110/hero_archer.png"),
-	"Mago": preload("res://assets/visual110/hero_mage.png")
-}
 var city_npc_sprites: Dictionary = {
 	"cartographer": preload("res://assets/visual110/npc_cartographer.png"),
 	"merchant": preload("res://assets/visual110/npc_merchant.png"),
@@ -3639,34 +3631,12 @@ func _draw_character(pos: Vector2, facing: String, walking: bool, label: String,
 	var motion: Dictionary = actor_motion.get(actor_key, {})
 	var effective_facing := str(motion.get("facing", facing))
 	var moving := bool(motion.get("moving", walking))
-	var equipped_weapon := str(profile.get("equipment", {}).get("weapon", ""))
-	var equipment_now: Dictionary = profile.get("equipment", {})
-	var has_weapon: bool = str(equipment_now.get("weapon", "")) != ""
-	var has_armor: bool = str(equipment_now.get("armor", "")) != ""
-	# The detailed class atlases already include weapon and robes. Never use
-	# them for an empty slot: otherwise unequipping cannot change appearance.
-	var use_full_class_atlas: bool = false
-	var character_sprite: Texture2D = tessa_sprite if npc else (class_hero_sprites.get(str(profile.get("combat_class", "Guerreiro")), hero_unarmed_sprite) if use_full_class_atlas else hero_unarmed_sprite)
-	var class_kind: String = str(profile.get("combat_class", "Guerreiro")).to_lower()
-	var drew_new_atlas: bool = false
 	if not npc and label == "Tu":
-		if has_weapon:
-			drew_new_atlas = _draw_character_atlas(class_kind, pos + Vector2(0, 8), effective_facing, moving, attack_anim_left, 62.0, 74.0)
-	if not drew_new_atlas:
-		_draw_sprite(character_sprite, pos, _sprite_direction(effective_facing), moving, actor_key)
-	if not npc and label == "Tu":
-		# Sprites de classe sao completos: armadura, armas e silhueta ja
-		# fazem parte do atlas. Sobreposicoes antigas deformavam o corpo.
-		# Preservamos apenas efeitos de encantamento e armas lendarias,
-		# sem redesenhar o torso, os membros ou a armadura por cima.
-		var equipment: Dictionary = profile.get("equipment", {})
-		var bob: float = sin(animation_time * 14.0) * 2.0 if walking else 0.0
-		if not drew_new_atlas:
-			_draw_equipment_appearance(pos, equipment, bob)
-			_draw_class_weapon_if_equipped(pos, equipment, bob)
-		_draw_enchantment_fx(pos, bob)
-		if has_weapon and str(profile.get("combat_class", "Guerreiro")) == "Guerreiro":
-			_draw_legendary_weapon_fx(pos, bob, equipment)
+		_draw_local_hero(pos + Vector2(0, 8), effective_facing, moving, attack_anim_left,
+			Vector2(62, 74), float(motion.get("clock", animation_time)), -camera_offset)
+	else:
+		_draw_sprite(tessa_sprite if npc else hero_unarmed_sprite, pos,
+			_sprite_direction(effective_facing), moving, actor_key)
 
 	if npc:
 		draw_circle(pos + Vector2(0,-65), 9, Color("e6c46b"))
@@ -3674,120 +3644,81 @@ func _draw_character(pos: Vector2, facing: String, walking: bool, label: String,
 	draw_string(ThemeDB.fallback_font,pos + Vector2(-35,-74),label,HORIZONTAL_ALIGNMENT_CENTER,70,13,Color.WHITE)
 
 
-# Sobreposicoes desenhadas sobre o sprite do heroi, sem alterar os atributos do servidor.
-# Efeitos apenas visuais, ligados aos encantamentos efetivamente equipados.
-# Nao alteram o calculo de ataque/defesa do servidor.
-func _draw_enchantment_fx(pos: Vector2, bob: float) -> void:
-	var equipped: Dictionary = profile.get("gear_equipped", {})
-	var phase: float = animation_time
-	for slot in ["weapon", "offhand", "armor"]:
-		var gear: Dictionary = equipped.get(slot, {})
-		var enchant: String = str(gear.get("enchant", ""))
-		if enchant == "":
-			continue
-		var color: Color = Color("ff8853") if enchant == "Furia" else Color("75c7ff") if enchant == "Protecao" else Color("c49aff")
-		var center: Vector2 = pos + Vector2(18, -29 + bob) if slot == "weapon" else pos + Vector2(-19, -24 + bob) if slot == "offhand" else pos + Vector2(0, -29 + bob)
-		var radius: float = 11.0 if slot == "weapon" else 14.0 if slot == "offhand" else 19.0
-		var pulse: float = 0.55 + 0.45 * sin(phase * 3.1 + float(radius))
-		var glow: Color = Color(color.r, color.g, color.b, 0.18 + pulse * 0.25)
-		draw_arc(center, radius + pulse * 2.0, 0.0, TAU, 24, glow, 2.0)
-		for spark in range(3):
-			var angle: float = phase * (1.5 if enchant == "Furia" else -1.1) + float(spark) * TAU / 3.0
-			var sparkle: Vector2 = center + Vector2(cos(angle), sin(angle)) * (radius + 4.0)
-			draw_circle(sparkle, 1.5 + pulse, Color(color.r, color.g, color.b, 0.4 + pulse * 0.45))
-		if enchant == "Runico":
-			draw_arc(center, radius - 4.0, phase, phase + PI * 1.3, 16, Color("e6d5ff", 0.5), 1.5)
+# A base desarmada e as peças usam a mesma célula, escala e âncora dos pés.
+func _draw_local_hero(feet: Vector2, facing: String, moving: bool, attack_left: float,
+		size: Vector2, walk_clock: float, canvas_offset: Vector2) -> void:
+	var direction := _sprite_direction(facing)
+	var progress := 1.0 - clampf(attack_left / 0.42, 0.0, 1.0)
+	var swing := sin(progress * PI)
+	var frame := (1 + int(walk_clock * ACTOR_ANIM_SPEED) % 3) if moving else 0
+	if attack_left > 0.0:
+		frame = 2 if swing > 0.55 else 0
+	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
+	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
+	var scale_to_cell := size / Vector2(SPRITE_W, SPRITE_H)
+	# Pontos de encaixe da mão direita, mão esquerda e torso em cada linha do atlas.
+	var weapon_hand: Vector2 = [Vector2(34, 60), Vector2(63, 60), Vector2(46, 60), Vector2(59, 60)][direction]
+	var offhand: Vector2 = [Vector2(62, 60), Vector2(33, 60), Vector2(37, 60), Vector2(50, 60)][direction]
+	var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
+	var stride: float = [0.0, -4.0, 0.0, 4.0][frame]
+	weapon_hand += forward * (stride + 8.0 * swing)
+	offhand -= forward * stride
+	var equipment: Dictionary = profile.get("equipment", {})
+	var gear: Dictionary = profile.get("gear_equipped", {})
+	var mirror_weapon := direction in [0, 2]
+	var angle := (-0.25 + 1.65 * swing) * (-1.0 if mirror_weapon else 1.0)
+	var weapon_scale := Vector2(-scale_to_cell.x, scale_to_cell.y) if mirror_weapon else scale_to_cell
+	var weapon_pos := target.position + weapon_hand * scale_to_cell
+	var offhand_pos := target.position + offhand * scale_to_cell
+	if direction in [1, 3]:
+		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
+	if direction in [1, 2]:
+		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
+	draw_texture_rect_region(hero_unarmed_sprite, target, source)
+	var armor_scale := scale_to_cell
+	if direction >= 2:
+		armor_scale.x *= 0.7
+	_draw_hero_item("armor", equipment, gear, target.position + Vector2(48, 57) * scale_to_cell,
+		armor_scale, 0.0, canvas_offset)
+	if direction in [0, 2]:
+		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
+	if direction in [0, 3]:
+		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
 
-# MVP 0.8.4: identidade visual de armas especiais, sem efeitos de dano extra.
-# A aura segue o heroi, muda de intensidade durante o ataque e desaparece ao desequipar.
-func _draw_legendary_weapon_fx(pos: Vector2, bob: float, equipment: Dictionary) -> void:
-	var weapon: String = str(equipment.get("weapon", ""))
-	if weapon not in ["Lamina real de Valedouro", "Espada ancestral", "Espada de aco do Guardiao"]:
+func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anchor: Vector2,
+		item_scale: Vector2, angle: float, canvas_offset: Vector2) -> void:
+	# O inventário usa equipment para os nomes e gear_equipped para os encantamentos.
+	var value: Variant = equipment.get(slot)
+	if not value is String or value == "":
 		return
-	var is_royal: bool = weapon == "Lamina real de Valedouro"
-	var is_ancient: bool = weapon == "Espada ancestral"
-	var glow_color: Color = Color("ffd36a") if is_royal else Color("b88aff") if is_ancient else Color("7de7ff")
-	var phase: float = animation_time * 3.4
-	var attacking: bool = attack_anim_left > 0.0
-	var intensity: float = 1.0 if attacking else 0.45 + 0.22 * sin(phase)
-	var origin: Vector2 = pos + Vector2(18.0, -22.0 + bob)
-	var tip: Vector2 = pos + Vector2(28.0, -43.0 + bob)
-	if attacking:
-		var swing: float = 1.0 - clampf(attack_anim_left / 0.30, 0.0, 1.0)
-		var angle: float = -1.4 + swing * 2.6
-		tip = pos + Vector2(18.0, -23.0) + Vector2(cos(angle), sin(angle)) * 38.0
-	var aura_color: Color = Color(glow_color.r, glow_color.g, glow_color.b, 0.22 + intensity * 0.28)
-	draw_line(origin, tip, aura_color, 11.0 if attacking else 8.0)
-	draw_line(origin, tip, Color(glow_color.r, glow_color.g, glow_color.b, 0.55 + intensity * 0.35), 2.0)
-	for i in range(4):
-		var t: float = fposmod(animation_time * (0.6 + float(i) * 0.12) + float(i) * 0.27, 1.0)
-		var point: Vector2 = origin.lerp(tip, t)
-		point += Vector2(sin(phase + float(i) * 2.0), cos(phase * 0.8 + float(i))) * (2.0 + intensity * 3.0)
-		draw_circle(point, 1.2 + intensity * 1.1, Color(glow_color.r, glow_color.g, glow_color.b, 0.35 + intensity * 0.45))
-	if attacking:
-		var swing_progress: float = 1.0 - clampf(attack_anim_left / 0.30, 0.0, 1.0)
-		var slash_color: Color = Color(glow_color.r, glow_color.g, glow_color.b, (1.0 - swing_progress) * 0.85)
-		draw_arc(pos + Vector2(18.0, -23.0), 40.0, -1.4, -1.4 + swing_progress * 2.6, 22, slash_color, 4.0)
-		if is_royal:
-			draw_arc(pos + Vector2(18.0, -23.0), 45.0, -1.4, -1.4 + swing_progress * 2.6, 22, slash_color, 1.5)
-
-func _draw_class_weapon_if_equipped(pos: Vector2, equipment: Dictionary, bob: float) -> void:
-	var weapon: String = str(equipment.get("weapon", ""))
-	if weapon == "":
-		return
-	var hero_class: String = str(profile.get("combat_class", "Guerreiro"))
-	if hero_class == "Arqueiro":
-		var center: Vector2 = pos + Vector2(21, -28 + bob)
-		draw_arc(center, 22.0, -PI * 0.65, PI * 0.65, 24, Color("bd8b4f"), 3.0)
-		draw_line(center + Vector2(22.0 * cos(-PI * 0.65), 22.0 * sin(-PI * 0.65)), center + Vector2(22.0 * cos(PI * 0.65), 22.0 * sin(PI * 0.65)), Color("eee1b9"), 1.5)
-	elif hero_class == "Mago":
-		var base: Vector2 = pos + Vector2(19, -13 + bob)
-		var tip: Vector2 = pos + Vector2(19, -63 + bob)
-		draw_line(base, tip, Color("b8945d"), 4.0)
-		draw_circle(tip, 6.0, Color("71c9ff"))
-		draw_circle(tip + Vector2(-2, -2), 2.0, Color("e7f9ff"))
-
-
-func _draw_equipment_appearance(pos: Vector2, equipment: Dictionary, bob: float) -> void:
-	var weapon: String = str(equipment.get("weapon", ""))
-	var shield: String = str(equipment.get("offhand", ""))
-	var armor: String = str(equipment.get("armor", ""))
-	var royal: bool = armor in ["Armadura de placas reais", "Armadura do trono"]
-	var metal: bool = armor in ["Armadura de ferro", "Armadura de pedra", "Armadura do Sino Partido", "Colete do Sino Partido", "Manto do Sino Partido"] or royal
-	if armor in ["Couraca da Guarda", "Colete do Batedor", "Manto do Eco", "Armadura do Bastião", "Colete da Sombra Verde", "Manto das Estrelas"]:
-		var outfit_color: Color = Color("d8b67d") if armor == "Armadura do Bastião" else Color("377b68") if armor == "Colete da Sombra Verde" else Color("7864ca") if armor == "Manto das Estrelas" else Color("879fb5") if armor == "Couraca da Guarda" else Color("608e6e") if armor == "Colete do Batedor" else Color("7969ad")
-		draw_colored_polygon(PackedVector2Array([pos+Vector2(-13,-37+bob),pos+Vector2(13,-37+bob),pos+Vector2(15,-17+bob),pos+Vector2(-15,-17+bob)]),outfit_color)
-		draw_line(pos+Vector2(-10,-31+bob),pos+Vector2(10,-23+bob),Color("c3e9ff") if armor == "Manto do Eco" else Color("e3d49a"),2.0)
-	if metal:
-		var plate_color: Color = Color("477e9f") if armor == "Armadura do Sino Partido" else Color("778b9b") if armor == "Armadura de ferro" else Color("788078") if armor == "Armadura de pedra" else Color("a9aebb") if armor == "Armadura de placas reais" else Color("d5ad58")
-		draw_colored_polygon(PackedVector2Array([pos + Vector2(-12,-37+bob),pos + Vector2(12,-37+bob),pos + Vector2(15,-18+bob),pos + Vector2(-15,-18+bob)]),plate_color)
-		draw_line(pos + Vector2(0,-35+bob),pos + Vector2(0,-20+bob),plate_color.darkened(0.35),2.0)
-		draw_rect(Rect2(pos + Vector2(-18,-36+bob),Vector2(6,10)),plate_color.lightened(0.2))
-		draw_rect(Rect2(pos + Vector2(12,-36+bob),Vector2(6,10)),plate_color.lightened(0.2))
-		if armor == "Armadura do Sino Partido":
-			draw_line(pos + Vector2(-11,-34+bob), pos + Vector2(11,-21+bob), Color("91e8ff"), 2.0)
-			draw_line(pos + Vector2(11,-34+bob), pos + Vector2(-11,-21+bob), Color("91e8ff"), 2.0)
-			draw_circle(pos + Vector2(0,-27+bob), 4.0, Color("ffe3a0"))
-		if royal:
-			draw_circle(pos + Vector2(0,-30+bob),3.0,Color("f7d576"))
-			draw_line(pos + Vector2(-12,-37+bob),pos + Vector2(12,-37+bob),Color("e8d9a5"),2.0)
-	if shield != "" and str(profile.get("combat_class", "Guerreiro")) == "Guerreiro" and shield.begins_with("Escudo"):
-		var shield_color: Color = Color("805839") if shield == "Escudo de madeira" else Color("777e88") if shield == "Escudo do saqueador" else Color("829aa8") if shield in ["Escudo de ferro","Escudo reforcado"] else Color("b0bec6") if shield == "Escudo reforcado de aco" else Color("568bad") if shield in ["Escudo do Sino Partido", "Aljava do Sino Partido", "Orbe do Sino Partido"] else Color("c8a251")
-		var shield_size: float = 20.0 if shield == "Escudo da muralha" else 16.0
-		var shield_center: Vector2 = pos + Vector2(-19,-13+bob)
-		draw_colored_polygon(PackedVector2Array([shield_center+Vector2(-9,-shield_size),shield_center+Vector2(9,-shield_size),shield_center+Vector2(9,3),shield_center+Vector2(0,11),shield_center+Vector2(-9,3)]),shield_color)
-		draw_line(shield_center+Vector2(0,-shield_size+3),shield_center+Vector2(0,7),Color("f0d28c"),2.0)
-		if shield in ["Escudo reforcado de aco","Escudo da muralha","Escudo do Sino Partido"]:
-			draw_arc(shield_center+Vector2(0,-4),7,0.0,TAU,12,Color("f3d47d"),1.5)
-	if weapon != "" and weapon not in ["Lamina da Vigilia Runica", "Espada da Guarda de Valedouro"] and str(profile.get("combat_class", "Guerreiro")) == "Guerreiro":
-		var tip: Vector2 = pos + Vector2(28,-43+bob)
-		var grip: Vector2 = pos + Vector2(18,-18+bob)
-		var blade_color: Color = Color("b3bdc7") if weapon in ["Espada de ferro","Lamina de presas"] else Color("d5e7f2") if weapon in ["Espada de cavaleiro","Espada de aco do Guardiao"] else Color("e6c66b") if weapon == "Lamina real de Valedouro" else Color("78d8f5") if weapon == "Lamina do Sino Partido" else Color("b8d5cc")
-		var blade_width: float = 7.0 if weapon in ["Espada de aco do Guardiao","Lamina real de Valedouro","Espada ancestral","Lamina do Sino Partido","Lamina da Vigilia Runica"] else 4.0
-		draw_line(grip,tip,blade_color,blade_width)
-		draw_line(pos+Vector2(11,-24+bob),pos+Vector2(25,-19+bob),Color("e1b35c"),4.0)
-		if weapon in ["Espada de aco do Guardiao","Lamina real de Valedouro","Espada ancestral","Lamina do Sino Partido","Lamina da Vigilia Runica"]:
-			draw_circle(tip,3.0,Color("81dfff") if weapon == "Espada de aco do Guardiao" else Color("ffe08a"))
+	var item: String = value
+	var texture: Texture2D = official_item_icons.get(item, visual_icons.get(item))
+	if texture == null:
+		var fallback: String = {"weapon": "Espada de ferro", "offhand": "Escudo de madeira",
+			"armor": "Armadura de couro"}[slot]
+		texture = official_item_icons[fallback]
+	var bounds := Rect2(-8, -35, 44, 44)
+	match slot:
+		"offhand": bounds = Rect2(-19, -20, 38, 38)
+		"armor": bounds = Rect2(-25, -24, 50, 50)
+	draw_set_transform(anchor + canvas_offset, angle, item_scale)
+	var entry: Dictionary = gear.get(slot, {})
+	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""
+	var glow := Color.TRANSPARENT
+	match enchant:
+		"Furia": glow = Color("ff8853")
+		"Protecao": glow = Color("75c7ff")
+		"Runico": glow = Color("c49aff")
+	if slot == "weapon" and glow.a == 0.0:
+		match item:
+			"Lamina real de Valedouro": glow = Color("ffd36a")
+			"Espada ancestral": glow = Color("b88aff")
+			"Espada de aco do Guardiao": glow = Color("7de7ff")
+	if glow.a > 0.0:
+		glow.a = 0.22 + 0.1 * sin(animation_time * 7.0)
+		draw_circle(bounds.get_center(), 15.0, glow)
+	draw_texture_rect(texture, bounds, false)
+	draw_set_transform(canvas_offset)
 
 # Draw the rare blade even for Arqueiro/Mago, whose base weapon renderer
 # normally omits swords. This is visual only and does not change class range.
@@ -4090,15 +4021,11 @@ func _draw_crypt_dungeon() -> void:
 		dungeon_boss_facing = "right" if boss_vector.x > 0.0 else "left"
 	elif absf(boss_vector.y) > 0.01:
 		dungeon_boss_facing = "down" if boss_vector.y > 0.0 else "up"
-	var hero_class := str(profile.get("combat_class", "Guerreiro"))
-	# Usa exatamente o atlas da classe do herói utilizado no mapa exterior.
-	# A posição da grelha é convertida para a âncora dos pés do personagem.
-	_draw_crypt_shadow(hero_center + Vector2(0, 19), 14.0, 5.0, Color(0, 0, 0, 0.5))
-	var hero_kind: String = hero_class.to_lower()
+	var hero_feet := hero_center + Vector2(0, 19)
+	_draw_crypt_shadow(hero_feet, 14.0, 5.0, Color(0, 0, 0, 0.5))
 	var hero_moving: bool = dungeon_hero_visual.distance_to(Vector2(dungeon_pos)) > 0.06
-	if not _draw_character_atlas(hero_kind, hero_center + Vector2(0, 19), dungeon_hero_facing, hero_moving, dungeon_attack_flash, 39.0, 48.0):
-		# Fallback para classes sem atlas; evita personagem invisível.
-		draw_texture_rect(hero_unarmed_sprite, Rect2(hero_center + Vector2(-19, -29), Vector2(38, 48)), false)
+	_draw_local_hero(hero_feet, dungeon_hero_facing, hero_moving, dungeon_attack_flash,
+		Vector2(39, 48), animation_time, Vector2.ZERO)
 	_draw_crypt_shadow(enemy_center + Vector2(0, 19), 15.0, 5.0, Color(0, 0, 0, 0.5))
 	if stage == 3:
 		# Velkran é exclusivo da última sala; inimigos anteriores não mudam.
@@ -4117,11 +4044,11 @@ func _draw_crypt_dungeon() -> void:
 		var aim := direction.normalized() if direction.length_squared() > 1.0 else dungeon_facing
 		var side := Vector2(-aim.y, aim.x)
 		var opacity := clampf(dungeon_attack_flash / 0.35, 0.0, 1.0)
-		if hero_class == "Guerreiro":
+		if crypt_class_name == "Guerreiro":
 			var slash_center := enemy_center - aim * 14.0
 			draw_line(slash_center - side * 17.0, slash_center + side * 17.0 + aim * 8.0, Color(1.0, 0.79, 0.32, opacity), 4.0)
 			draw_arc(enemy_center, 13.0 + progress * 14.0, -0.9, 1.7, 16, Color(1.0, 0.65, 0.28, opacity), 3.0)
-		elif hero_class == "Mago":
+		elif crypt_class_name == "Mago":
 			var orb := hero_center.lerp(enemy_center, clampf(progress * 1.8, 0.0, 1.0))
 			draw_circle(orb, 6.0 + 2.0 * sin(animation_time * 18.0), Color(0.73, 0.42, 1.0, opacity))
 			draw_arc(enemy_center, 9.0 + progress * 22.0, 0.0, TAU, 28, Color(0.74, 0.48, 1.0, opacity), 2.5)
