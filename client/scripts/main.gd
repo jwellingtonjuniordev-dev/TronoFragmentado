@@ -222,6 +222,8 @@ var attack_flash_remaining := 0.0
 var gathering_animations: Array = []
 # Sons originais, locais e opcionais. O servidor continua a controlar os resultados.
 const SFX_CONFIG := "user://audio.cfg"
+const VISUAL_CONFIG := "user://visual.cfg"
+var steady_warnings := false
 const SFX_BUS := &"GameSFX"
 const SFX_RATE := 22050
 var sfx_volume := 100
@@ -1203,6 +1205,14 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
+		steady_warnings = not steady_warnings
+		var config := ConfigFile.new()
+		config.set_value("visual", "steady_warnings", steady_warnings)
+		config.save(VISUAL_CONFIG)
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		_cycle_sfx_volume()
 		get_viewport().set_input_as_handled()
@@ -2011,7 +2021,16 @@ func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String, is_
 	else:
 		inventory_click_targets.append(target)
 
+func _load_visual_preferences() -> void:
+	var config := ConfigFile.new()
+	if config.load(VISUAL_CONFIG) == OK:
+		steady_warnings = bool(config.get_value("visual", "steady_warnings", false))
+
+func _warning_opacity(base: float, amplitude: float, frequency: float) -> float:
+	return base if steady_warnings else base + amplitude * sin(animation_time * frequency)
+
 func _ready() -> void:
+	_load_visual_preferences()
 	_setup_game_audio()
 	gathering_audio = AudioStreamPlayer.new()
 	gathering_audio.volume_db = -11.0
@@ -2849,9 +2868,15 @@ func _draw() -> void:
 		var pulse_center := Vector2(float(guardian_pulse_warning.get("x", 0.0)), float(guardian_pulse_warning.get("y", 0.0)))
 		var pulse_radius := float(guardian_pulse_warning.get("radius", 92.0))
 		var pulse_fraction := 1.0 - float(guardian_pulse_warning.get("remaining", 0.0)) / maxf(0.01, float(guardian_pulse_warning.get("duration", 1.0)))
-		draw_circle(pulse_center, pulse_radius, Color(0.95, 0.15, 0.12, 0.12 + pulse_fraction * 0.16))
+		var fill_alpha := 0.22 if steady_warnings else 0.12 + pulse_fraction * 0.16
+		draw_circle(pulse_center, pulse_radius, Color(0.95, 0.15, 0.12, fill_alpha))
 		draw_arc(pulse_center, pulse_radius, 0.0, TAU, 64, Color(1.0, 0.34, 0.18, 0.92), 3.0)
-		draw_arc(pulse_center, pulse_radius * pulse_fraction, 0.0, TAU, 64, Color(1.0, 0.90, 0.50, 0.88), 3.0)
+		if steady_warnings:
+			var remaining := float(guardian_pulse_warning.get("remaining", 0.0))
+			draw_string(ThemeDB.fallback_font, pulse_center + Vector2(-40, -8),
+				"%.1f s" % remaining, HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color("fff1b1"))
+		else:
+			draw_arc(pulse_center, pulse_radius * pulse_fraction, 0.0, TAU, 64, Color(1.0, 0.90, 0.50, 0.88), 3.0)
 	_draw_gather_animations()
 	_draw_class_cast_fx()
 	_draw_basic_projectiles()
@@ -3573,6 +3598,7 @@ func _draw_hud() -> void:
 	draw_string(font, Vector2(252, 594), "T Auto | C Classes | L Talentos | B Armazem | E Falar | I Mochila | M Loja | Q Missoes | P Profissoes", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
 	if auto_combat:
 		draw_string(font, Vector2(760, 558), "AUTO: ON", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("ffbd70"))
+	_draw_panel_text(Vector2(688, 577), "F7 Avisos: fixos" if steady_warnings else "F7 Avisos: animados", Color("d6e2dc"), 11, 123)
 	_draw_panel_text(Vector2(815, 577), "F8 Som %d%%" % sfx_volume, Color("d6e2dc"), 11, 130)
 	# Separador impede que o texto verde invada a barra de XP.
 	draw_line(Vector2(15, 604), Vector2(945, 604), Color("53616b", 0.85), 1)
@@ -4110,7 +4136,7 @@ func _draw_crypt_dungeon() -> void:
 			if cell in dungeon_auto_route:
 				draw_rect(r.grow(-5), Color("e5b86a", 0.7), false, 2.0)
 			if cell in dungeon_special_cells:
-				var pulse: float = 0.24 + 0.16 * sin(animation_time * 14.0)
+				var pulse := _warning_opacity(0.24, 0.16, 14.0)
 				draw_rect(r.grow(-3), Color(0.95, 0.18, 0.14, pulse), true)
 				draw_rect(r.grow(-3), Color(1.0, 0.34, 0.25, 0.9), false, 2.5)
 			if cell in dungeon_click_path:
@@ -4127,7 +4153,7 @@ func _draw_crypt_dungeon() -> void:
 	# Telegraph only an imminent melee attack. The server remains authoritative.
 	var crypt_gap: int = absi(dungeon_pos.x - dungeon_enemy_pos.x) + absi(dungeon_pos.y - dungeon_enemy_pos.y)
 	if dungeon_enemy_hp > 0 and crypt_gap == 1 and dungeon_enemy_attack_in <= 0.55:
-		var warning_alpha: float = 0.35 + 0.25 * sin(animation_time * 18.0)
+		var warning_alpha := _warning_opacity(0.35, 0.25, 18.0)
 		draw_arc(enemy_center, 24.0, 0.0, TAU, 32, Color(1.0, 0.32, 0.24, warning_alpha + 0.4), 3.0)
 		draw_line(enemy_center + Vector2(-8.0, -31.0), enemy_center + Vector2(8.0, -31.0), Color(1.0, 0.4, 0.27), 3.0)
 	var hero_feet := hero_center + Vector2(0, 19)
