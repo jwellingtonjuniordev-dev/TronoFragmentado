@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from contextlib import asynccontextmanager, suppress, closing
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from account_security import authenticate, issue_session, resolve_session, owns_character, claim_new_character, revoke_session
+from account_security import init_accounts, authenticate, issue_session, resolve_session, owns_character, claim_new_character, revoke_session
 
 WIDTH, HEIGHT = 1920., 1280.
 SPEED_PER_TICK, RADIUS = 14., 11.
@@ -431,8 +431,10 @@ def gear_levels(p):
 
 def init_db():
     prepare_storage()
-    with sqlite3.connect(DB_PATH) as db:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS characters (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
+    init_accounts(DB_PATH)
+
 
 def save_character(p):
     sync_level_mana(p)

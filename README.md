@@ -2,7 +2,11 @@
 
 **MMORPG de fantasia medieval em desenvolvimento**, com um mundo original marcado por reinos fragmentados, alianças instáveis, ruínas ancestrais e a ameaça da Fenda. O projeto combina exploração, combate em tempo real, progressão de personagens, profissões, crafting, missões e batalhas contra chefes, numa apresentação 2.5D de pixel art detalhado inspirada na legibilidade dos RPGs clássicos.
 
-> Estado: protótipo jogável **MVP 1.1.0.8.5** (branch de desenvolvimento; testes de regressão ainda pendentes); não é um MMORPG completo nem um lançamento de produção.
+> Estado: protótipo jogável **MVP 1.1.0.8.6** na branch de desenvolvimento; não é um MMORPG completo nem um lançamento de produção.
+
+## Trabalhar em dois PCs
+
+Segue o [guia de atualização, arranque e publicação](docs/MVP_1_1_0_8_6.md).
 
 ## Tecnologias
 
@@ -22,11 +26,10 @@
 
 ## Executar localmente
 
-1. Instala **Python 3.11+** e **Godot 4.7**.
-2. No terminal, dentro de `mvp/server/` (ou `server/` se o repositório já estiver aberto nessa pasta), executa `python -m pip install -r requirements.txt`.
-3. Inicia o servidor com `python -m uvicorn main:app --host 127.0.0.1 --port 8000`, na pasta do servidor; consulta também `docs/INSTALACAO.md`.
-4. Abre `mvp/client/project.godot` (ou `client/project.godot`, conforme a raiz extraída) no Godot e executa o projeto.
-5. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões. A seleção por Z requer validação funcional no Godot (clique no dropdown ainda em teste).
+1. Instala **Python 3.12** e **Godot 4.7**.
+2. Executa `INICIAR_JOGO.bat` na raiz do clone. O servidor local exige autenticação.
+3. Entra com a tua conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
+4. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões. A seleção por Z requer validação funcional no Godot (clique no dropdown ainda em teste).
 
 > **Dados pessoais:** a pasta de dados e ficheiros SQLite são excluídos do Git. Faz backup antes de atualizar.
 
@@ -52,4 +55,4 @@ Com o servidor local iniciado, executa na raiz do repositório:
 python -m unittest discover -s tests -p 'test_health.py' -v
 ```
 
-Este teste verifica apenas `GET /health`; **não valida combate, seleção de heróis ou multiplayer**. Consulta [a auditoria da MVP 1.1.0.8.5](docs/AUDITORIA_MVP_1_1_0_8_5.md) antes de disponibilizar o servidor publicamente. A seleção de personagens por nome ainda não comprova propriedade de conta.
+Este teste verifica apenas `GET /health`; **não valida combate, seleção de heróis ou multiplayer**. Consulta [a auditoria da MVP 1.1.0.8.5](docs/AUDITORIA_MVP_1_1_0_8_5.md) antes de disponibilizar o servidor publicamente.
