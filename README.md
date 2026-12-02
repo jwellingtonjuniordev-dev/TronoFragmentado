@@ -53,3 +53,7 @@ python -m unittest discover -s tests -p 'test_health.py' -v
 ```
 
 Este teste verifica apenas `GET /health`; **não valida combate, seleção de heróis ou multiplayer**. Consulta [a auditoria da MVP 1.1.0.8.5](docs/AUDITORIA_MVP_1_1_0_8_5.md) antes de disponibilizar o servidor publicamente. A seleção de personagens por nome ainda não comprova propriedade de conta.
+
+## Arranque simplificado do servidor de testes
+
+No Windows, na raiz do projeto, execute `iniciar_servidor.bat` e use `parar_servidor.bat` para encerrar. Em Linux/macOS, execute `chmod +x iniciar_servidor.sh parar_servidor.sh`, seguido de `./iniciar_servidor.sh`. Os scripts verificam o endpoint `/health`, guardam logs locais e tentam abrir o cliente Godot quando disponível no PATH. Consulte [`docs/INICIALIZACAO_TESTES.md`](docs/INICIALIZACAO_TESTES.md) para pré-requisitos, limitações e diagnóstico. Estes scripts não tornam o servidor apto para exposição pública.

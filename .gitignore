@@ -61,3 +61,6 @@ __pycache__/
 .venv/
 venv/
 *.pyc
+
+# Runtime local dos scripts de testes
+.trono-testes/
