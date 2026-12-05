@@ -412,26 +412,28 @@ func _draw_class_cast_fx() -> void:
 				var angle: float = TAU * float(spark) / 7.0 + progress * 2.0
 				var end_point: Vector2 = center + Vector2(cos(angle), sin(angle)) * (12.0 + progress * 45.0)
 				draw_line(end_point, end_point - Vector2(cos(angle), sin(angle)) * 10.0, Color(1.0, 0.70, 0.25, fade), 2.0)
-		elif class_type == "Mago":
-			# Runas e ondas de energia violeta.
-			draw_circle(center, 29.0 * fade, Color(0.55, 0.30, 0.95, 0.22 * fade))
-			for ring in range(3):
-				var radius: float = 15.0 + float(ring) * 14.0 + progress * 31.0
-				draw_arc(center, radius, progress * TAU + float(ring), progress * TAU + float(ring) + PI * 1.55, 36, Color(0.73, 0.50, 1.0, fade), 3.0)
-			for rune in range(6):
-				var angle: float = TAU * float(rune) / 6.0 - progress * 2.0
-				var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * (26.0 + progress * 32.0)
-				draw_circle(point, 3.0 * fade + 1.0, Color(0.90, 0.77, 1.0, fade))
-		elif class_type == "Arqueiro":
-			# Trajetoria verde e ponta de flecha convergindo no alvo.
-			var source: Vector2 = fx.get("source", position_fx - Vector2(100, 0)) + Vector2(0, -27)
-			var direction: Vector2 = (center - source).normalized()
-			var tip: Vector2 = source.lerp(center, minf(1.0, progress * 2.0))
-			var tail: Vector2 = tip - direction * 26.0
-			draw_line(tail, tip, Color(0.45, 1.0, 0.64, fade), 4.0)
-			draw_line(tip, tip - direction.rotated(0.65) * 12.0, Color(0.88, 1.0, 0.71, fade), 3.0)
-			draw_line(tip, tip - direction.rotated(-0.65) * 12.0, Color(0.88, 1.0, 0.71, fade), 3.0)
-			draw_arc(center, 12.0 + progress * 32.0, 0.0, TAU, 32, Color(0.50, 1.0, 0.66, fade), 2.0)
+		elif class_type in ["Mago", "Arqueiro"]:
+			var source: Vector2 = fx["source"] + Vector2(0, -33)
+			var direction := source.direction_to(center)
+			if direction.is_zero_approx():
+				direction = Vector2.RIGHT
+			var flight := clampf(source.distance_to(center) / 800.0, 0.12, 0.34)
+			if elapsed < flight:
+				var tip := source.lerp(center, elapsed / flight)
+				if class_type == "Mago":
+					_draw_arcane_bolt(tip, direction, 1.0)
+				else:
+					_draw_archer_arrow(tip, direction, 1.0)
+			else:
+				var impact := clampf((elapsed - flight) / (duration - flight), 0.0, 1.0)
+				var tint := Color("bd98ff") if class_type == "Mago" else Color("8cf1b4")
+				tint.a = 1.0 - impact
+				draw_arc(center, 9.0 + impact * 42.0, 0.0, TAU, 30, tint, 2.5)
+				if class_type == "Mago":
+					for rune in range(6):
+						var angle := TAU * float(rune) / 6.0 + impact * 2.0
+						draw_circle(center + Vector2.from_angle(angle) * (12.0 + impact * 28.0), 2.0, tint)
+
 
 var was_space_down := false
 var show_inventory := false
@@ -2315,7 +2317,7 @@ func _process(delta: float) -> void:
 				var is_class_skill: bool = bool(payload.get("class_skill", false))
 				var fx_color: Color = Color("ffd36a") if str(payload.get("class_name", "")) == "Guerreiro" else Color("b88aff") if str(payload.get("class_name", "")) == "Mago" else Color("8cf1b4")
 				_add_combat_effect(skill_pos + Vector2(0, -20), str(payload.get("label", "GOLPE ARCANO")) + "!", fx_color if is_class_skill else Color("c59aff"))
-				if is_class_skill:
+				if is_class_skill or str(payload.get("class_name", "")) in ["Mago", "Arqueiro"]:
 					class_cast_fx.append({"pos":skill_pos, "source":Vector2(float(payload.get("source_x", 0.0)), float(payload.get("source_y", 0.0))), "class":str(payload.get("class_name", "")), "elapsed":0.0, "duration":0.65})
 					if class_cast_fx.size() > 24:
 						class_cast_fx.pop_front()
@@ -2325,13 +2327,16 @@ func _process(delta: float) -> void:
 					else:
 						skill_cooldown_left = float(payload.get("cooldown", 9.0))
 					_play_feedback("spell")
-					attack_flash_remaining = 0.28
+					attack_flash_remaining = 0.28 if str(profile.get("combat_class", "")) == "Guerreiro" else 0.0
 					attack_anim_left = 0.42
 			"combat_hit":
 				var hit_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
 				_add_combat_effect(hit_pos, ("CRITICO -%d!" if bool(payload.get("critical", false)) else "HIT -%d") % int(payload.get("damage", 0)), Color("ff6f56") if bool(payload.get("critical", false)) else Color("ffdf9b"), 1.5 if bool(payload.get("critical", false)) else 1.0)
 				actor_hurt["m:" + str(payload.get("target_id", ""))] = 0.24
 				if str(payload.get("attacker_id", "")) == player_id:
+					var ranged_skill: bool = bool(payload.get("skill", false)) and str(profile.get("combat_class", "")) in ["Mago", "Arqueiro"]
+					if ranged_skill:
+						continue
 					_play_basic_attack_audio()
 					attack_flash_remaining = 0.16
 					attack_anim_left = 0.30
@@ -2791,6 +2796,14 @@ func _draw() -> void:
 		var building_rect := Rect2(rect.position + Vector2(-13, -40), rect.size + Vector2(26, 55))
 		_draw_house(rect)
 	_draw_city_districts()
+	if not dungeon_active:
+		var marks_target: Array = profile.get("valedouro_marks", {}).get("target", [])
+		if marks_target.size() == 2:
+			var marker := Vector2(float(marks_target[0]), float(marks_target[1])) + Vector2(0, -40)
+			draw_circle(marker, 11.0, Color("29312f"))
+			draw_arc(marker, 10.0, 0.0, TAU, 24, Color("f6ce77"), 2.0)
+			draw_line(marker - Vector2(0, 5), marker + Vector2(0, 1), Color("f6ce77"), 2.0)
+			draw_circle(marker + Vector2(0, 5), 1.4, Color("f6ce77"))
 	# Draw by foot/trunk Y so characters pass behind canopies naturally.
 	var drawables: Array = []
 	for resource in profile.get("resource_nodes", []):
@@ -2841,7 +2854,7 @@ func _draw() -> void:
 			"player":
 				var p: Dictionary = entry["data"]
 				var pos := Vector2(float(p.get("x",0)), float(p.get("y",0)))
-				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false)
+				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false, p)
 	_draw_region_signs()
 	_draw_gather_markers()
 	_draw_night_lighting()
@@ -3191,6 +3204,9 @@ func _draw() -> void:
 			elif watch_stage == "completed":
 				watch_goal = "A inscricao runica foi protegida."
 			missions.append({"title":"Vigilia das Runas", "state":watch_stage, "goal":watch_goal, "reward":"300 XP | 350 ouro"})
+		var marks: Dictionary = profile.get("valedouro_marks", {})
+		if not marks.is_empty():
+			missions.append({"title":"Marcas de Valedouro", "state":marks["state"], "goal":marks["goal"], "reward":marks["reward"]})
 		# MVP 1.0.7.6: active objectives first, ready-to-turn-in next, completed last.
 		# Stable ordering within each state retains the original story progression.
 		var ordered_missions: Array[Dictionary] = []
@@ -3674,15 +3690,7 @@ func _draw_basic_attack_fx(pos: Vector2, intensity: float) -> void:
 			var a: float = float(i) * TAU / 4.0 + animation_time * 8.0
 			draw_circle(orb + Vector2(cos(a), sin(a)) * 13.0, 2.0, arcane)
 	elif combat_class == "Arqueiro":
-		var bow_center: Vector2 = center + direction * 14.0
-		var bow_side: Vector2 = direction.rotated(PI / 2.0)
-		var bow_top: Vector2 = bow_center + bow_side * 19.0
-		var bow_bottom: Vector2 = bow_center - bow_side * 19.0
-		var bow_front: Vector2 = bow_center + direction * 10.0
-		draw_line(bow_top, bow_front, Color(0.74, 0.52, 0.28, intensity), 3.0)
-		draw_line(bow_front, bow_bottom, Color(0.74, 0.52, 0.28, intensity), 3.0)
-		draw_line(bow_top, bow_bottom, Color(0.95, 0.92, 0.78, intensity), 1.5)
-		draw_line(center, center + direction * 46.0, Color(0.64, 0.98, 0.72, intensity), 2.5)
+		return
 	else:
 		var swing: float = 1.0 - intensity
 		var from_angle: float = angle - 1.15
@@ -3690,6 +3698,25 @@ func _draw_basic_attack_fx(pos: Vector2, intensity: float) -> void:
 		var slash_center: Vector2 = center + direction * 18.0
 		draw_arc(slash_center, 34.0, from_angle, to_angle, 26, Color(1.0, 0.87, 0.48, intensity), 5.0)
 		draw_arc(slash_center, 40.0, from_angle, to_angle, 26, Color(1.0, 0.97, 0.72, intensity * 0.6), 2.0)
+
+# Uma flecha física: haste, ponta e penas como as que se veem na aljava.
+func _draw_archer_arrow(tip: Vector2, direction: Vector2, opacity: float) -> void:
+	var side := direction.orthogonal()
+	var tail := tip - direction * 24.0
+	draw_line(tail, tip, Color(0.65, 0.43, 0.24, opacity), 2.0)
+	var head := tip - direction * 6.0
+	draw_colored_polygon(PackedVector2Array([tip, head + side * 2.8, head - side * 2.8]),
+		Color(0.89, 0.91, 0.91, opacity))
+	for sign_side in [-1.0, 1.0]:
+		draw_line(tail + side * 3.0 * float(sign_side), tail + direction * 7.0,
+			Color(0.92, 0.86, 0.70, opacity), 2.0)
+
+
+func _draw_arcane_bolt(at: Vector2, direction: Vector2, opacity: float) -> void:
+	draw_line(at - direction * 24.0, at, Color(0.66, 0.38, 1.0, opacity * 0.55), 5.0)
+	draw_circle(at, 9.0, Color(0.57, 0.24, 1.0, opacity * 0.25))
+	draw_circle(at, 4.0, Color(0.89, 0.75, 1.0, opacity))
+
 
 # Efeito visual direcional de ataques basicos confirmados pelo servidor.
 func _draw_basic_projectiles() -> void:
@@ -3703,16 +3730,10 @@ func _draw_basic_projectiles() -> void:
 		var tip: Vector2 = start.lerp(target, progress)
 		var fade: float = clampf((1.0 - progress) * 3.0, 0.0, 1.0)
 		if str(projectile["class"]) == "Mago":
-			draw_line(tip - direction * 22.0, tip, Color(0.66, 0.38, 1.0, fade * 0.6), 6.0)
-			draw_circle(tip, 10.0, Color(0.57, 0.24, 1.0, fade * 0.25))
-			draw_circle(tip, 5.0, Color(0.84, 0.67, 1.0, fade))
+			_draw_arcane_bolt(tip, direction, fade)
 		else:
-			var tail: Vector2 = tip - direction * 25.0
-			draw_line(tail, tip, Color(0.77, 0.98, 0.67, fade), 3.0)
-			draw_line(tail, tail + direction.rotated(0.6) * 10.0, Color(0.43, 0.81, 0.49, fade), 2.0)
-			draw_line(tail, tail + direction.rotated(-0.6) * 10.0, Color(0.43, 0.81, 0.49, fade), 2.0)
-			draw_line(tip, tip - direction.rotated(0.7) * 10.0, Color(0.94, 0.96, 0.71, fade), 2.0)
-			draw_line(tip, tip - direction.rotated(-0.7) * 10.0, Color(0.94, 0.96, 0.71, fade), 2.0)
+			_draw_archer_arrow(tip, direction, fade)
+
 
 # Impactos por classe; os números de dano continuam vindos do servidor.
 func _draw_basic_impacts() -> void:
@@ -3773,18 +3794,18 @@ func _draw_character_atlas(kind: String, pos: Vector2, facing: String, moving: b
 	draw_texture_rect_region(texture, Rect2(origin, size), source)
 	return true
 
-func _draw_character(pos: Vector2, facing: String, walking: bool, label: String, npc: bool) -> void:
+func _draw_character(pos: Vector2, facing: String, walking: bool, label: String, npc: bool, appearance: Dictionary = {}) -> void:
 	draw_ellipse_shadow(pos, 13.0)
-	var actor_key := "npc:tessa" if npc else ("p:" + player_id if label == "Tu" else "")
+	var actor_key := "npc:tessa" if npc else "p:" + str(appearance.get("id", player_id))
 	var motion: Dictionary = actor_motion.get(actor_key, {})
 	var effective_facing := str(motion.get("facing", facing))
 	var moving := bool(motion.get("moving", walking))
-	if not npc and label == "Tu":
-		_draw_local_hero(pos + Vector2(0, 8), effective_facing, moving, attack_anim_left,
-			Vector2(62, 74), float(motion.get("clock", animation_time)), -camera_offset)
+	if npc:
+		_draw_sprite(tessa_sprite, pos, _sprite_direction(effective_facing), moving, actor_key)
 	else:
-		_draw_sprite(tessa_sprite if npc else hero_unarmed_sprite, pos,
-			_sprite_direction(effective_facing), moving, actor_key)
+		var is_local := label == "Tu"
+		_draw_equipped_hero(pos + Vector2(0, 8), effective_facing, moving, attack_anim_left if is_local else 0.0,
+			Vector2(62, 74), float(motion.get("clock", animation_time)), -camera_offset, profile if is_local else appearance)
 
 	if npc:
 		draw_circle(pos + Vector2(0,-65), 9, Color("e6c46b"))
@@ -3793,13 +3814,25 @@ func _draw_character(pos: Vector2, facing: String, walking: bool, label: String,
 
 
 # A base desarmada e as peças usam a mesma célula, escala e âncora dos pés.
-func _draw_local_hero(feet: Vector2, facing: String, moving: bool, attack_left: float,
-		size: Vector2, walk_clock: float, canvas_offset: Vector2) -> void:
+const WornOutfits = preload("res://scripts/worn_outfits.gd")
+var worn_armor_atlases: Dictionary = {}
+
+
+func _worn_armor_atlas(item: String, combat_class: String) -> Texture2D:
+	var key := item + "|" + combat_class if item == "Armadura de couro" else item
+	if not worn_armor_atlases.has(key):
+		worn_armor_atlases[key] = WornOutfits.build(hero_unarmed_sprite, item, combat_class)
+	return worn_armor_atlases[key]
+
+
+func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_left: float,
+		size: Vector2, walk_clock: float, canvas_offset: Vector2, appearance: Dictionary) -> void:
 	var direction := _sprite_direction(facing)
 	var progress := 1.0 - clampf(attack_left / 0.42, 0.0, 1.0)
-	var swing := sin(progress * PI)
+	var combat_class := str(appearance.get("combat_class", "Guerreiro"))
+	var swing := sin(progress * PI) if attack_left > 0.0 else 0.0
 	var frame := (1 + int(walk_clock * ACTOR_ANIM_SPEED) % 3) if moving else 0
-	if attack_left > 0.0:
+	if attack_left > 0.0 and combat_class == "Guerreiro":
 		frame = 2 if swing > 0.55 else 0
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
@@ -3809,12 +3842,20 @@ func _draw_local_hero(feet: Vector2, facing: String, moving: bool, attack_left: 
 	var offhand: Vector2 = [Vector2(62, 60), Vector2(33, 60), Vector2(37, 60), Vector2(50, 60)][direction]
 	var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
 	var stride: float = [0.0, -4.0, 0.0, 4.0][frame]
-	weapon_hand += forward * (stride + 8.0 * swing)
+	match combat_class:
+		"Arqueiro": weapon_hand += forward * stride
+		"Mago": weapon_hand += forward * stride + Vector2(0, -6.0 * swing)
+		_: weapon_hand += forward * (stride + 8.0 * swing)
 	offhand -= forward * stride
-	var equipment: Dictionary = profile.get("equipment", {})
-	var gear: Dictionary = profile.get("gear_equipped", {})
+	var equipment: Dictionary = appearance.get("equipment", {})
+	var gear: Dictionary = appearance.get("gear_equipped", {})
 	var mirror_weapon := direction in [0, 2]
-	var angle := (-0.25 + 1.65 * swing) * (-1.0 if mirror_weapon else 1.0)
+	var tilt := -0.25 + 1.65 * swing
+	if combat_class == "Arqueiro":
+		tilt = -0.12
+	elif combat_class == "Mago":
+		tilt = -0.18 + 0.38 * swing
+	var angle := tilt * (-1.0 if mirror_weapon else 1.0)
 	var weapon_scale := Vector2(-scale_to_cell.x, scale_to_cell.y) if mirror_weapon else scale_to_cell
 	var weapon_pos := target.position + weapon_hand * scale_to_cell
 	var offhand_pos := target.position + offhand * scale_to_cell
@@ -3823,11 +3864,22 @@ func _draw_local_hero(feet: Vector2, facing: String, moving: bool, attack_left: 
 	if direction in [1, 2]:
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
 	draw_texture_rect_region(hero_unarmed_sprite, target, source)
-	var armor_scale := scale_to_cell
-	if direction >= 2:
-		armor_scale.x *= 0.7
-	_draw_hero_item("armor", equipment, gear, target.position + Vector2(48, 57) * scale_to_cell,
-		armor_scale, 0.0, canvas_offset)
+	var armor_name: Variant = equipment.get("armor")
+	var worn: Texture2D
+	if armor_name is String and armor_name != "":
+		worn = _worn_armor_atlas(armor_name, combat_class)
+	if worn != null:
+		draw_texture_rect_region(worn, target, source)
+		var equipped_armor: Dictionary = gear.get("armor", {})
+		if equipped_armor.get("name", "") == armor_name:
+			var sheen := Color.TRANSPARENT
+			match str(equipped_armor.get("enchant", "")):
+				"Furia": sheen = Color(1.0, 0.80, 0.68)
+				"Protecao": sheen = Color(0.78, 0.91, 1.0)
+				"Runico": sheen = Color(0.91, 0.82, 1.0)
+			if sheen.a > 0.0:
+				sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
+				draw_texture_rect_region(worn, target, source, sheen)
 	if direction in [0, 2]:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if direction in [0, 3]:
@@ -3842,13 +3894,11 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 	var item: String = value
 	var texture: Texture2D = official_item_icons.get(item, visual_icons.get(item))
 	if texture == null:
-		var fallback: String = {"weapon": "Espada de ferro", "offhand": "Escudo de madeira",
-			"armor": "Armadura de couro"}[slot]
+		var fallback: String = {"weapon": "Espada de ferro", "offhand": "Escudo de madeira"}[slot]
 		texture = official_item_icons[fallback]
 	var bounds := Rect2(-8, -35, 44, 44)
-	match slot:
-		"offhand": bounds = Rect2(-19, -20, 38, 38)
-		"armor": bounds = Rect2(-25, -24, 50, 50)
+	if slot == "offhand":
+		bounds = Rect2(-19, -20, 38, 38)
 	draw_set_transform(anchor + canvas_offset, angle, item_scale)
 	var entry: Dictionary = gear.get(slot, {})
 	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""
@@ -4159,8 +4209,8 @@ func _draw_crypt_dungeon() -> void:
 	var hero_feet := hero_center + Vector2(0, 19)
 	_draw_crypt_shadow(hero_feet, 14.0, 5.0, Color(0, 0, 0, 0.5))
 	var hero_moving: bool = dungeon_hero_visual.distance_to(Vector2(dungeon_pos)) > 0.06
-	_draw_local_hero(hero_feet, dungeon_hero_facing, hero_moving, dungeon_attack_flash,
-		Vector2(39, 48), animation_time, Vector2.ZERO)
+	_draw_equipped_hero(hero_feet, dungeon_hero_facing, hero_moving, dungeon_attack_flash,
+		Vector2(39, 48), animation_time, Vector2.ZERO, profile)
 	var enemy_feet := enemy_center + Vector2(0, 19)
 	_draw_crypt_shadow(enemy_feet, 15.0, 5.0, Color(0, 0, 0, 0.5))
 	var enemy_motion := Vector2(dungeon_enemy_pos) - dungeon_enemy_visual
@@ -4186,13 +4236,11 @@ func _draw_crypt_dungeon() -> void:
 			draw_arc(enemy_center, 13.0 + progress * 14.0, -0.9, 1.7, 16, Color(1.0, 0.65, 0.28, opacity), 3.0)
 		elif crypt_class_name == "Mago":
 			var orb := hero_center.lerp(enemy_center, clampf(progress * 1.8, 0.0, 1.0))
-			draw_circle(orb, 6.0 + 2.0 * sin(animation_time * 18.0), Color(0.73, 0.42, 1.0, opacity))
+			_draw_arcane_bolt(orb, aim, opacity)
 			draw_arc(enemy_center, 9.0 + progress * 22.0, 0.0, TAU, 28, Color(0.74, 0.48, 1.0, opacity), 2.5)
 		else:
 			var arrow_tip := hero_center.lerp(enemy_center, clampf(progress * 2.2, 0.0, 1.0))
-			draw_line(arrow_tip - aim * 17.0, arrow_tip, Color(0.64, 0.95, 0.68, opacity), 3.0)
-			draw_line(arrow_tip, arrow_tip - aim * 7.0 + side * 5.0, Color(0.96, 0.87, 0.55, opacity), 2.0)
-			draw_line(arrow_tip, arrow_tip - aim * 7.0 - side * 5.0, Color(0.96, 0.87, 0.55, opacity), 2.0)
+			_draw_archer_arrow(arrow_tip, aim, opacity)
 			draw_arc(enemy_center, 7.0 + progress * 14.0, 0.0, TAU, 18, Color(0.56, 0.93, 0.63, opacity), 2.0)
 	var crypt_distance: int = absi(dungeon_pos.x - dungeon_enemy_pos.x) + absi(dungeon_pos.y - dungeon_enemy_pos.y)
 	var crypt_class := str(profile.get("combat_class", "Guerreiro"))

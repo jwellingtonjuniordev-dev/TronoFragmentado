@@ -1,0 +1,156 @@
+extends RefCounted
+
+# Corte, tecido/metal, debrum, detalhe e distintivo. A ordem das linhas
+# acompanha o atlas do corpo: frente, costas, esquerda e direita.
+const DESIGNS := {
+	"Armadura de couro": ["jerkin", "874d30", "d59862", "573325", "laces"],
+	"Armadura de ferro": ["plate", "7c858b", "c4cbd0", "792e32", "rivets"],
+	"Armadura de pedra": ["stone", "827b60", "b6ae77", "694841", "moss"],
+	"Armadura de placas reais": ["royal", "8a4044", "e6b877", "f7e0b1", "sun"],
+	"Armadura do trono": ["royal", "682a37", "edbb62", "b4793d", "crown"],
+	"Armadura do Sino Partido": ["royal", "8d3151", "e8ac69", "b86472", "bell"],
+	"Armadura do Bastião": ["plate", "923842", "dec18b", "b7dced", "diamond"],
+	"Couraca da Guarda": ["plate", "9e5251", "e3af5b", "c2c7cb", "shield"],
+	"Colete do Explorador": ["jerkin", "527b53", "cc9d65", "956448", "straps"],
+	"Colete do Batedor": ["scout", "468081", "c3a887", "e6d6ad", "buckle"],
+	"Colete da Sombra Verde": ["hood", "4f642d", "a7a04e", "71512f", "leaf"],
+	"Colete do Sino Partido": ["hood", "526d9a", "efc176", "73af9b", "bell"],
+	"Veste do Aprendiz": ["robe", "375da3", "e5b254", "76a3d8", "knot"],
+	"Manto do Eco": ["robe", "285d8e", "d9b469", "75bfd4", "echo"],
+	"Manto das Estrelas": ["cloak", "344582", "e2bd78", "9fb5ee", "moon"],
+	"Manto do Sino Partido": ["fur_cloak", "4f4885", "d6aa67", "f0d7b4", "bell"],
+}
+
+# Inclinação das pernas e do quadril nos três fotogramas de marcha de cada lado.
+const HEM_SWAY := [
+	[0.0, -1.0, 0.0, 1.0], [0.0, 1.0, 0.0, -1.0],
+	[0.0, 1.0, 0.0, -1.0], [0.0, -1.0, 0.0, 1.0],
+]
+
+
+static func build(body: Texture2D, item: String, combat_class: String) -> Texture2D:
+	if not DESIGNS.has(item):
+		return null
+	var source := body.get_image()
+	if source.is_compressed() and source.decompress() != OK:
+		return null
+	var outfit := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	var cell := source.get_size() / 4
+	var design: Array = DESIGNS[item]
+	var material := Color(design[1])
+	var trim := Color(design[2])
+	var detail := Color(design[3])
+	if item == "Armadura de couro":
+		match combat_class:
+			"Mago": detail = Color("649cd0")
+			"Arqueiro": detail = Color("84ad70")
+			_: detail = Color("c76457")
+	var cut: String = design[0]
+	var emblem: String = design[4]
+	var plate := cut in ["plate", "royal", "stone"]
+	var robe := cut in ["robe", "cloak", "fur_cloak"]
+	var mantle := cut in ["cloak", "fur_cloak", "hood", "royal"]
+	var hem_y := 84 if robe else (76 if mantle else 71)
+	for direction in range(4):
+		var side := direction >= 2
+		var back := direction == 1
+		var front := direction == 0
+		var center: float = [48.0, 48.0, 46.0, 50.0][direction]
+		for frame in range(4):
+			var origin := Vector2i(frame, direction) * cell
+			for y in range(39, hem_y):
+				var sway := float(HEM_SWAY[direction][frame]) * clampf((y - 59.0) / 18.0, 0.0, 1.0)
+				for x in range(27, 70):
+					var pixel := origin + Vector2i(x, y)
+					var body_pixel := source.get_pixelv(pixel)
+					var u := (x + 0.5 - center - sway) * (1.45 if side else 1.0)
+					if direction == 3:
+						u = -u
+					var width := absf(u)
+					var shoulder := width >= 10.0 and y <= 53
+					var collar := 42.0 + maxf(0.0, 7.0 - width) * (0.75 if front else 0.32)
+					var cut_width := 15.0 if plate or robe else 13.0
+					if y >= 59:
+						cut_width += clampf((y - 62.0) * (0.25 if robe else 0.13), -1.0, 4.0)
+					if y <= 54 and (plate or mantle or cut == "scout"):
+						cut_width += 3.0
+					if y + 0.5 < collar or width > cut_width:
+						continue
+					var edge_y := hem_y
+					if robe or mantle:
+						# As bordas sobem nas laterais e a abertura da frente acompanha o passo.
+						edge_y -= int(maxf(0.0, width - 8.0) * (0.32 if robe else 0.45))
+					if y >= edge_y:
+						continue
+					# Pontas abertas da veste e do casaco deixam as pernas mover-se.
+					if front and y >= 70 and width < (y - 68) * 0.18:
+						continue
+					if y < 62 and body_pixel.a < 0.5:
+						continue
+					if side and y > 51 and y < 63 and u > 5.0:
+						continue # Braço e mão à frente da peça de perfil.
+					var shade := clampf(body_pixel.get_luminance() * 1.4 + 0.40, 0.45, 1.05) if y < 65 else clampf(0.91 - width * 0.023, 0.55, 0.88)
+					if y >= 63 and (robe or mantle):
+						shade += cos(u * 0.68 + y * 0.13) * 0.07
+					var tone := material.darkened(1.0 - shade) if shade <= 1.0 else material.lightened(shade - 1.0)
+					if width >= cut_width - 1.0 or y >= edge_y - 1:
+						tone = material.darkened(0.55)
+					elif y + 0.5 - collar < 1.4 or (robe and y == edge_y - 3):
+						tone = trim
+					elif (robe or mantle) and y >= 47 and y < hem_y - 2 and (absf(width - 6.0) < 0.75 if back else absf(u + (5.0 if side else 3.0)) < 0.75):
+						tone = trim.darkened(0.24)
+					elif y in [59, 60] and not robe:
+						tone = Color("44312b") if y == 59 else trim.darkened(0.37)
+					elif plate and shoulder:
+						tone = trim.darkened(0.2) if y in [45, 49, 52] else material.lightened(0.18)
+					elif cut == "stone" and y in [50, 55, 57, 64] and (x + y * 2) % 7 < 5:
+						tone = detail.darkened(0.12)
+					elif plate and not back and y in [54, 57, 63, 66] and width > 4.0:
+						tone = material.darkened(0.26)
+					if cut in ["plate", "stone"] and y > 61 and width > 6.0 and width < cut_width - 1.0:
+						tone = Color("843f45").darkened(width * 0.014)
+					if cut == "royal" and y > 61 and width > 4.0 and width < cut_width - 1.0:
+						var panel_edge := (y - 61.0) * 0.30 + (4.0 if emblem == "bell" else 7.0)
+						if absf(width - panel_edge) < 0.85:
+							tone = trim.darkened(0.22)
+						elif emblem == "crown" and width > panel_edge:
+							tone = material.darkened(0.32)
+					var scout_fur := cut == "scout" and (front and u < 0.0 or back and u > 0.0 or direction == 2)
+					if shoulder and (cut == "fur_cloak" or scout_fur) and y < 50 + int(width) % 3:
+						tone = detail.darkened(float((x * 3 + y) % 5) * 0.07)
+					if (cut == "hood" or cut == "fur_cloak" or cut == "cloak") and y in [47, 48, 49] and width > 6.0:
+						tone = trim.darkened(0.22) if y == 49 else material.lightened(0.18)
+					var mark_x := u + (10.0 if side else 0.0)
+					if _emblem_pixel(emblem, mark_x, y, back, side):
+						tone = detail if emblem in ["moss", "diamond", "moon", "shield"] else trim
+					if not plate and not robe and y == 60 and width <= 2.0 and not back:
+						tone = detail
+					outfit.set_pixelv(pixel, tone)
+	return ImageTexture.create_from_image(outfit)
+
+
+static func _emblem_pixel(emblem: String, u: float, y: int, back: bool, side: bool) -> bool:
+	var w := absf(u)
+	if side:
+		# Perfil mostra o fecho lateral; o emblema do peito não aparece de lado.
+		return y in [51, 52] and w < 1.6
+	if back and emblem in ["laces", "straps", "buckle", "knot", "rivets"]:
+		return y == 50 and w < 1.5
+	match emblem:
+		"laces": return y in [49, 51, 53, 55] and w < 2.0
+		"straps": return y >= 46 and y < 59 and absf(w - absf(y - 52.0) * 0.65) < 1.1
+		"buckle": return (y == 52 or y == 56) and w < 3.2 or y in [53, 54, 55] and w >= 2.0 and w < 3.2
+		"rivets": return y in [49, 54] and w >= 5.0 and w < 6.6
+		"moss": return y in [48, 49, 53, 57] and w >= 4.0 and w < 8.0 and int(u + y) % 3 != 0
+		"sun": return (w < 4.6 and y in [51, 55]) or (w < 2.4 and y >= 49 and y <= 57)
+		"crown": return (w < 4.6 and y == 55) or (y in [51, 52, 53, 54] and (w < 1.0 or absf(w - 3.4) < 0.8))
+		"bell": return (y == 49 and w < 1.1) or (y >= 50 and y <= 55 and w < 1.5 + (y - 50) * 0.55) or (y == 56 and w < 1.2)
+		"diamond": return absf(y - 53.0) + w < 4.0 and absf(y - 53.0) + w > 1.5
+		"shield": return y >= 49 and y <= 56 and (y == 49 and w < 4.0 or absf(w - (4.0 - maxf(0.0, y - 52.0))) < 0.8)
+		"leaf": return y >= 49 and y <= 56 and absf(u - (53.0 - y) * 0.8) < (3.4 - absf(y - 53.0) * 0.53)
+		"knot": return y in [48, 49, 50, 51] and w < 1.2 + absf(y - 49.5) * 1.9
+		"echo": return y in [51, 54, 57] and w < 5.0 - absf(y - 54.0) * 0.65
+		"moon":
+			var point := Vector2(u, y - 54.0)
+			return point.length_squared() < 23.0 and (point - Vector2(2.2, -1.1)).length_squared() >= 12.0
+	return false

@@ -439,9 +439,9 @@ def init_db():
 def save_character(p):
     sync_level_mana(p)
     sync_attribute_vitality(p)
-    fields = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')
+    fields = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')
     data = {k:p[k] for k in fields}
-    with sqlite3.connect(DB_PATH) as db:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute('INSERT INTO characters(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data', (p['name'],json.dumps(data)))
 
 def character_name_exists(name):
@@ -767,7 +767,7 @@ def public_monsters():
     return [{**{k: m[k] for k in ('id', 'kind', 'x', 'y', 'hp', 'max_hp', 'alive')}, 'boss_phase': m.get('boss_phase', 1), 'effects': {effect: max(0.0, round(data['until'] - time.monotonic(), 1)) for effect, data in m.get('effects', {}).items() if data['until'] > time.monotonic()}} for m in monsters.values()]
 
 def public_player(p):
-    return {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment')}
+    return {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
 
 def sync_level_mana(p):
     """One additional max MP per level above 1 (1% of base 100 MP)."""
@@ -776,6 +776,69 @@ def sync_level_mana(p):
     old_mana = max(0, int(p.get('mana', old_max)))
     p['max_mana'] = target
     p['mana'] = min(target, old_mana + max(0, target - old_max))
+
+
+# Etapas persistidas: 0 por iniciar, 1-2 investigação, 3 entrega, 4 concluída.
+VALEDOURO_MARKS = (
+    (1445., 645., "Fonte da praça leste", "Sob a borda da fonte, a runa aponta para a velha rota de abastecimento."),
+    (350., 1020., "Lanterna da estrada sul", "A lanterna tem a mesma marca. As duas runas traçam a antiga rota de Valedouro."),
+)
+VALEDOURO_REWARD_XP = 220
+VALEDOURO_REWARD_GOLD = 240
+
+
+def valedouro_marks_profile(p):
+    if p.get('rune_watch_quest') != 'completed':
+        return {}
+    step = p.get('valedouro_marks_step', 0)
+    reward = f"{VALEDOURO_REWARD_XP} XP | {VALEDOURO_REWARD_GOLD} ouro"
+    if step in (1, 2):
+        x, y, name, _ = VALEDOURO_MARKS[step - 1]
+        return {
+            'state': 'active', 'goal': f"Examina {name} (E). Marcas: {step - 1}/2.",
+            'target': [x, y], 'reward': reward,
+        }
+    state, goal = {
+        0: ('locked', 'Fala com Tessa para investigar as marcas.'),
+        3: ('ready', 'Regressa a Tessa com as duas marcas.'),
+        4: ('completed', 'A antiga rota de Valedouro foi identificada.'),
+    }[step]
+    return {'state': state, 'goal': goal, 'reward': reward}
+
+
+def interact_valedouro_marks(p):
+    if not p['name'] or p.get('dungeon_active') or p['hp'] <= 0 or p.get('rune_watch_quest') != 'completed':
+        return None
+    step = p.get('valedouro_marks_step', 0)
+    position = (p['x'], p['y'])
+    if step in (1, 2):
+        x, y, name, clue = VALEDOURO_MARKS[step - 1]
+        if math.dist(position, (x, y)) <= 55.:
+            p['valedouro_marks_step'] = step + 1
+            save_character(p)
+            return name, f"{clue} {valedouro_marks_profile(p)['goal']}"
+    if math.dist(position, TESSA) > 68.:
+        return None
+    if step == 0:
+        p['valedouro_marks_step'] = 1
+        save_character(p)
+        return 'Tessa', 'A inscrição menciona duas marcas na vila. Procura a primeira junto à fonte da praça leste.'
+    if step == 3:
+        p['valedouro_marks_step'] = 4
+        p['gold'] += VALEDOURO_REWARD_GOLD
+        p['xp'] += VALEDOURO_REWARD_XP
+        while p['xp'] >= p['level'] * 100:
+            p['xp'] -= p['level'] * 100
+            p['level'] += 1
+            p['max_hp'] += 10
+            p['hp'] = p['max_hp']
+        save_character(p)
+        return 'Tessa', (
+            'A rota de abastecimento voltará a servir Valedouro! '
+            f'Recebeste {VALEDOURO_REWARD_XP} XP e {VALEDOURO_REWARD_GOLD} ouro.'
+        )
+    return 'Tessa', valedouro_marks_profile(p)['goal']
+
 
 async def status(pid):
     p = players.get(pid)
@@ -786,6 +849,7 @@ async def status(pid):
         await send(pid, {'type': 'profile', 'hp': p['hp'], 'max_hp': p['max_hp'],
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
+                         'valedouro_marks': valedouro_marks_profile(p),
                          'quest': p['quest'], 'kills': p['kills'], 'equipment':p['equipment'],
                          'name':p['name'], 'combat_class':p.get('combat_class','Guerreiro'), 'skill_mastery':p.get('skill_mastery',{}), 'skill_tree':p.get('skill_tree',{}), 'opened_chests':p.get('opened_chests', []), 'chest_cooldowns':p.get('chest_cooldowns', {}), 'forest_quest':p.get('forest_quest', 'locked'), 'forest_quest_chests':p.get('forest_quest_chests', []), 'guardian_quest':p.get('guardian_quest','locked'), 'guardian_quest_kills':p.get('guardian_quest_kills',0), 'crypt_quest':p.get('crypt_quest','locked'), 'crypt_raiders':p.get('crypt_raiders',0), 'dungeon_stage':p.get('dungeon_run_stage',p.get('dungeon_stage',0)) if p.get('dungeon_active') else p.get('dungeon_stage',0), 'dungeon_claimed':p.get('dungeon_claimed',False), 'dungeon_active':p.get('dungeon_active',False), 'dungeon_enemy_hp':p.get('dungeon_enemy_hp',0), 'dungeon_boss_phase':(3 if int(p.get('dungeon_enemy_hp',260)) <= 85 else (2 if int(p.get('dungeon_enemy_hp',260)) <= 170 else 1)) if int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) == 3 else 0, 'dungeon_enemy_attack_in':max(0.0, float(p.get('dungeon_enemy_next_hit',0.0))-time.monotonic()), 'dungeon_special_cells':p.get('dungeon_special_cells',[]), 'dungeon_special_in':max(0.0,float(p.get('dungeon_special_fire_at',0.0))-time.monotonic()) if p.get('dungeon_special_cells') else 0.0, 'dungeon_pos':p.get('dungeon_pos',list(CRYPT_HERO_START)), 'dungeon_enemy_pos':p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START)), 'dungeon_enemy_name':CRYPT_NAMES[min(3,max(0,int(p.get('dungeon_run_stage',p.get('dungeon_stage',0)))))], 'gather_cooldowns':p.get('gather_cooldowns', {}), 'subclass_tool':p.get('subclass_tool'), 'upgrade_levels':p.get('upgrade_levels',{}), 'gear_equipped':p.get('gear_equipped',{}), 'gear_bag':p.get('gear_bag',[]), 'bank_items':p.get('bank_items',{}), 'bank_gear':p.get('bank_gear',[]), 'bank_intro_done':p.get('bank_intro_done',False), 'bank_supply_progress':p.get('bank_supply_progress',{}), 'bank_supply_done':p.get('bank_supply_done',False), 'bell_echo_quest':p.get('bell_echo_quest','locked'), 'rune_ruins_quest':p.get('rune_ruins_quest','locked'), 'rune_watch_quest':p.get('rune_watch_quest','locked'), 'rune_watch_kills':p.get('rune_watch_kills',0), 'professions':{k:profession_progress(int(p.get('professions', {}).get(k, 0))) for k in ('lenhador','mineiro','herbalista')}, 'resource_nodes':available_nodes(p), 'server_time':time.time(), 'attack':17+p['level']*3+bonuses(p)[0], 'defense':bonuses(p)[1]})
 
@@ -1129,7 +1193,7 @@ async def socket(ws: WebSocket):
     p = {'id':pid, 'x':480., 'y':360., 'hp':100, 'max_hp':100, 'level':1, 'xp':0,
          'gold':0, 'inventory':{}, 'quest':'not_started', 'kills':0,
          'facing':'down', 'walking':False, 'last_attack':0.,
-         'name':'', 'attribute_hp_bonus':0, 'attributes':{key:5 for key in ATTRIBUTES}, 'equipment':dict(DEFAULT_EQUIPMENT), 'opened_chests':[], 'chest_cooldowns':{}, 'forest_quest':'locked', 'forest_quest_chests':[], 'guardian_quest':'locked', 'guardian_quest_kills':0, 'crypt_quest':'locked', 'crypt_raiders':0, 'dungeon_stage':0, 'dungeon_claimed':False, 'crypt_dry_streak':0, 'crypt_repeat_clears':0, 'gather_cooldowns':{}, 'gather_positions':{}, 'professions':{'lenhador':0,'mineiro':0,'herbalista':0}, 'subclass_tool':None, 'upgrade_levels':{}, 'gear_bag':[], 'gear_equipped':{}, 'gear_migrated':False, 'bank_items':{}, 'bank_gear':[], 'bank_intro_done':False, 'bank_supply_progress':{}, 'bank_supply_done':False, 'bell_echo_quest':'locked', 'rune_ruins_quest':'locked', 'rune_watch_quest':'locked', 'rune_watch_kills':0, 'combat_class':'Guerreiro', 'mana':100, 'max_mana':100, 'mana_potion_starter':False, 'skill_mastery':{}, 'skill_tree':{}}
+         'name':'', 'attribute_hp_bonus':0, 'attributes':{key:5 for key in ATTRIBUTES}, 'equipment':dict(DEFAULT_EQUIPMENT), 'opened_chests':[], 'chest_cooldowns':{}, 'forest_quest':'locked', 'forest_quest_chests':[], 'guardian_quest':'locked', 'guardian_quest_kills':0, 'crypt_quest':'locked', 'crypt_raiders':0, 'dungeon_stage':0, 'dungeon_claimed':False, 'crypt_dry_streak':0, 'crypt_repeat_clears':0, 'gather_cooldowns':{}, 'gather_positions':{}, 'professions':{'lenhador':0,'mineiro':0,'herbalista':0}, 'subclass_tool':None, 'upgrade_levels':{}, 'gear_bag':[], 'gear_equipped':{}, 'gear_migrated':False, 'bank_items':{}, 'bank_gear':[], 'bank_intro_done':False, 'bank_supply_progress':{}, 'bank_supply_done':False, 'bell_echo_quest':'locked', 'rune_ruins_quest':'locked', 'rune_watch_quest':'locked', 'rune_watch_kills':0, 'valedouro_marks_step':0, 'combat_class':'Guerreiro', 'mana':100, 'max_mana':100, 'mana_potion_starter':False, 'skill_mastery':{}, 'skill_tree':{}}
     for candidate in [(480.,360.), (480.,395.), (440.,395.), (520.,395.), (480.,430.), (440.,430.)]:
         if not blocked(*candidate, ignore_id=pid):
             p['x'],p['y'] = candidate
@@ -1234,7 +1298,7 @@ async def socket(ws: WebSocket):
                     await send(pid, {'type':'notice','text':'Escolhe Guerreiro, Mago ou Arqueiro antes de criar o heroi.'})
                     continue
                 if data:
-                    p.update({k:v for k,v in data.items() if k in ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')})
+                    p.update({k:v for k,v in data.items() if k in ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')})
                     p['equipment']={**DEFAULT_EQUIPMENT,**p.get('equipment',{})}
                 else:
                     p['name']=name
@@ -1771,6 +1835,12 @@ async def socket(ws: WebSocket):
                     if p['name']: save_character(p)
                 await status(pid)
             elif kind == 'interact':
+                marks_dialogue = interact_valedouro_marks(p)
+                if marks_dialogue:
+                    speaker, dialogue = marks_dialogue
+                    await status(pid)
+                    await send(pid, {'type':'npc', 'name':speaker, 'text':dialogue})
+                    continue
                 # Primeiro capitulo da Cripta do Sino Partido: pista ambiental
                 # validada no servidor; nunca aceitar posicoes enviadas pelo cliente.
                 if p.get('bell_echo_quest') == 'completed' and p.get('rune_ruins_quest','locked') == 'active' and math.hypot(p['x']-1500., p['y']-1040.) <= 175.:
@@ -1937,8 +2007,6 @@ async def socket(ws: WebSocket):
                     save_character(p)
                     await status(pid)
                     await send(pid, {'type':'npc','name':'Tessa','text':'Vigilia das Runas concluida! Recebeste 300 XP e 350 ouro. A inscricao esta protegida.'})
-                elif p.get('rune_watch_quest') == 'completed':
-                    await send(pid, {'type':'npc','name':'Tessa','text':'A inscricao esta segura. O proximo capitulo levar-nos-a mais longe.'})
                 elif p['quest']=='completed':
                     await send(pid,{'type':'npc','name':'Tessa','text':'Obrigada por protegeres a vila e explorares a floresta!'})
                 else:
@@ -2154,7 +2222,7 @@ async def socket(ws: WebSocket):
                             m.setdefault('effects', {})['slow'] = {'until':now + (2.0 if m['kind'] == 'guardiao' else 4.0)}
                     m['hp']=max(0,m['hp']-target_damage)
                     await send(pid,{'type':'notice','text':f'{m["kind"].capitalize()}: -{target_damage} HP'})
-                    await broadcast({'type':'combat_hit','target_id':m['id'],'x':m['x'],'y':m['y'],'damage':target_damage,'attacker_id':pid,'critical':bool(critical_hit and target_index == 0)})
+                    await broadcast({'type':'combat_hit','target_id':m['id'],'x':m['x'],'y':m['y'],'damage':target_damage,'attacker_id':pid,'critical':bool(critical_hit and target_index == 0),'skill':special})
                     if m['hp']==0:
                         m['alive']=False; m['respawn_at']=now+(300 if m['kind']=='guardiao_tempestade' else (180 if m['kind']=='guardiao' else 9))
                         await award_monster_kill(pid, p, m)
