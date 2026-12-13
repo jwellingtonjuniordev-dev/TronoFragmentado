@@ -54,3 +54,7 @@ Passaram 42 testes Python da raiz e 3 de navegação do servidor com dados desca
 1. Rever index.html e solicitar confirmação antes da publicação. Conferir no Windows o iniciador, o chat durante combate, a leitura do histórico longo, a marcha e as combinações de itens fora do conjunto do Sino Partido.
 2. Em dois PCs, validar backups separados, queda física de rede em dupla, expiração da sessão, reinício com itens no chão e coletas concorrentes. Medir partidas reais por classe com habilidades antes de ajustar o equilíbrio.
 3. Propostas futuras incluem convites e cargos de guilda, contatos, bloqueio no chat, novo capítulo por facção e grupos maiores. Antes de acesso público, rever limites, moderação, TLS e carga.
+
+## Verificação da entrega
+
+Revisão local de código 443b483. A atualização de 27 arquivos sobre 4d73bd9 passou no teste de integridade e reproduziu todos os arquivos rastreados byte a byte. Dois clones locais avançaram com bancos sintéticos e backups independentes íntegros. O teste não usou PCs físicos.
