@@ -557,6 +557,7 @@ var logout_wait_seconds := 0.0
 var login_required := false
 var login_authorized := false
 var login_sent_resume := false
+var reconnect_hero := ""
 var login_reconnect_wait := 0.0
 var login_last_socket_state := -1
 const LOGIN_CONFIG := "user://account_session.cfg"
@@ -572,6 +573,7 @@ func _login_clear_token() -> void:
 	cfg.save(LOGIN_CONFIG)
 
 func _login_submit() -> void:
+	reconnect_hero = ""
 	if logout_pending:
 		return
 	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
@@ -586,6 +588,7 @@ func _login_submit() -> void:
 	new_account.button_pressed = false
 
 func _login_logout() -> void:
+	reconnect_hero = ""
 	if logout_pending or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	logout_pending = true
@@ -2262,6 +2265,7 @@ func _process(delta: float) -> void:
 				_login_logout_complete()
 				return
 			"auth_error":
+				reconnect_hero = ""
 				logout_pending = false
 				login_sent_resume = false
 				logout_button.disabled = false
@@ -2287,6 +2291,12 @@ func _process(delta: float) -> void:
 					class_picker.show()
 			"hero_list":
 				_refresh_saved_hero_picker(payload.get("heroes", []))
+				if not reconnect_hero.is_empty():
+					for i in range(1, saved_hero_picker.item_count):
+						if saved_hero_picker.get_item_text(i) == reconnect_hero:
+							_on_saved_hero_selected(i)
+							break
+					reconnect_hero = ""
 			"hero_selected":
 				# O servidor confirmou que os dados do personagem foram carregados.
 				remembered_hero = str(payload.get("name", ""))
@@ -2511,6 +2521,17 @@ func _process(delta: float) -> void:
 		elif logout_wait_seconds > 8.0:
 			_login_logout_failed("O servidor nao confirmou o logout. A verificar a sessao...")
 	if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		if login_authorized:
+			reconnect_hero = str(profile.get("name", ""))
+			login_authorized = false
+			auto_combat = false
+			nav_active = false
+			click_attack_target_id = ""
+			dungeon_active = false
+			dungeon_click_path.clear()
+			dungeon_auto_route.clear()
+			profile = {}
+			show_dialog = false
 		login_reconnect_wait += delta
 		if login_reconnect_wait >= 2.0:
 			login_reconnect_wait = 0.0

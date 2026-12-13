@@ -28,6 +28,7 @@ def journal(p):
         text += trails(state,actions)
         if not state.get('region'):
             text += '\n'+workshop(p,actions)
+            text += commission(p,actions)
     return text, actions
 
 
@@ -37,6 +38,8 @@ def act(p, key):
     if key not in journal(p)[1]:
         return 'Objetivo indisponível.'
     if step == 3:
+        if key in ("accept_order","deliver_order"):
+            return fulfill(p,key)
         if key.startswith(('promote','make:','exchange:','sell:')):
             return work(p,key)
         return explore(p,key)
@@ -178,3 +181,40 @@ def work(p,key):
     level,price = contract(state,p['professions'].get(trade,0))
     p['gold'] += price
     return f'Contrato cumprido · +{price} ouro'
+
+
+def commission(p, actions):
+    state = p['chronicle']
+    if state['rep'] < 20:
+        return ''
+    watch = state['faction'] == FACTIONS[0]
+    title = 'O último toque' if watch else 'A ponte de âmbar'
+    phase = state.get('commission')
+    if phase == 'done':
+        return '\n' + title + ' · ' + state['honor']
+    if phase != 'active':
+        actions['accept_order'] = 'Missão de facção · '+title
+        return ''
+    if watch:
+        actions['deliver_order'] = 'Entregar a Gema do eco a Elira'
+        return '\nElira (490, 730) ouve um sino sob a serra. Lapida um cristal sonoro para afinar o sino.'
+    actions['deliver_order'] = 'Entregar o Elixir da névoa a Halen'
+    return '\nHalen (980, 320) precisa de selar a ponte antes da chuva. Prepara um elixir com resina lunar.'
+
+
+def fulfill(p, key):
+    state = p['chronicle']
+    if key == 'accept_order':
+        state['commission'] = 'active'
+        return 'Missão de facção iniciada.'
+    watch = state['faction'] == FACTIONS[0]
+    name,x,y,_ = STOPS[2 if watch else 1]
+    item = TRADES['Lapidação' if watch else 'Alquimia'][1]
+    if math.hypot(p['x']-x,p['y']-y) > 85:
+        return 'Aproxima-te de '+name+'.'
+    if p['inventory'].get(item,0) < 1:
+        return 'Falta '+item+'.'
+    p['inventory'][item] -= 1
+    state.update(commission='done',rep=state['rep']+10,
+                 honor='Voz do Sino' if watch else 'Mestre das Pontes')
+    return ('O sino voltou a tocar.' if watch else 'A ponte resistiu à chuva.')+' +10 de reputação.'

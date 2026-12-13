@@ -1,5 +1,7 @@
 # Publicação da integração
 
+A versão 1.1.0.8.8 está em teste local. Até publicar a branch correspondente, use apenas o iniciador de ensaio. As instruções abaixo referem-se à base publicada.
+
 O ZIP permite jogar e testar. Para sincronizar é necessário um clone Git. Use a branch de integração da versão 1.1.0.8.7. Para criar um clone novo numa pasta separada, execute
 
 ```powershell

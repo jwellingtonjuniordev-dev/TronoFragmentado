@@ -25,11 +25,19 @@ with tempfile.TemporaryDirectory() as tmp:
                         chronicle=dict(step=3,rep=15,faction='Vigias do Sino'))
         return dict(name=name, crypt_quest='completed', combat_class=name,
                                       level=12, hp=300, max_hp=300)
+    reconnect = bool(os.getenv('TEST_RECONNECT'))
+    cut = []
     original_status = main.status
     async def spawn(pid):
         hero = main.players[pid]
         if hero['name'] and not hero.get('spawned'):
             hero.update(x=1380,y=1040,spawned=True)
+        if reconnect and not cut and hero.get('dungeon_stage') == 1:
+            # Drop the transport after the SQLite commit, before the next profile.
+            cut.append(pid)
+            for connection in tuple(server.server_state.connections):
+                connection.transport.abort()
+            return
         await original_status(pid)
     main.status = spawn
     sock = socket.socket()
@@ -46,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(cmd+['--import'],check=True,stdout=subprocess.DEVNULL)
     runs = []
     classes = ['Guerreiro','Mago'] if os.getenv('TEST_DUO') else ['Guerreiro','Mago','Arqueiro']
-    if os.getenv('TEST_BOARD'):
+    if os.getenv('TEST_BOARD') or reconnect:
         classes = ['Guerreiro']
     for cls in classes:
         owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")
@@ -59,4 +67,6 @@ with tempfile.TemporaryDirectory() as tmp:
     results = [proc.wait(timeout=80) for proc in runs]
     server.should_exit = True
     thread.join(5)
+    if reconnect:
+        assert len(cut) == 1
     assert results == [0]*len(classes), results

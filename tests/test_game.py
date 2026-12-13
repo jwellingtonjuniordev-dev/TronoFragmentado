@@ -505,3 +505,171 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(member.hero['dungeon_enemy_hp'], game.CRYPT_MAX_HP[1])
             self.assertEqual(member.hero['gold'], 100)
             self.assertFalse(member.hero['dungeon_claimed'])
+
+    async def test_campaign_from_registration(self):
+        """Virtual combat clock. Travel is skipped, never progression or rewards."""
+        from types import SimpleNamespace
+        import random
+        import time
+
+        for cls in game.COMBAT_CLASSES:
+            clock = SimpleNamespace(now=1000.,time=time.time)
+            clock.monotonic = lambda: clock.now
+            with self.subTest(cls=cls), patch.object(game,'time',clock), \
+                 patch.object(game,'random',random.Random(87)), patch.dict(game.monsters,{},clear=True):
+                c = Client()
+                c.task = asyncio.create_task(game.socket(c))
+                self.addAsyncCleanup(c.close)
+                await asyncio.wait_for(c.ready.wait(),2)
+                await c.send('auth_register',username=cls,password='teste-local-123')
+                await c.send('name',name=cls,create_only=True,**{'class':cls})
+                p = c.hero
+                self.assertEqual((p['level'],p['gold'],p['combat_class']),(1,100,cls))
+                report = {}
+
+                async def talk(n=1,point=game.TESSA):
+                    p['x'],p['y'] = point
+                    for _ in range(n):
+                        await c.send('interact')
+
+                async def hunt(kind,count):
+                    hits = 0
+                    for i in range(count):
+                        mob = game.new_monster(i,kind,590,395)
+                        game.monsters.clear()
+                        game.monsters[mob['id']] = mob
+                        p.update(x=mob['x']-40,y=mob['y'])
+                        for _ in range(50):
+                            await c.send('attack',target_id=mob['id'])
+                            hits += 1
+                            clock.now += .6
+                            if not mob['alive']:
+                                break
+                        self.assertFalse(mob['alive'])
+                    return hits
+
+                async def crypt():
+                    p.update(x=1380,y=1040)
+                    await c.dungeon('enter')
+                    hits = pots = 0
+                    start = clock.now
+                    for tick in range(240):
+                        if not p.get('dungeon_active'):
+                            break
+                        stage = p['dungeon_run_stage']
+                        await game.crypt_tick(c.id,p,stage,clock.now)
+                        if p['hp'] <= 60:
+                            before = p['inventory'].get('Pocao pequena',0)
+                            await c.dungeon('heal')
+                            pots += before-p['inventory'].get('Pocao pequena',0)
+                        gap = sum(abs(a-b) for a,b in zip(p['dungeon_pos'],p['dungeon_enemy_pos']))
+                        if gap > {'Guerreiro':1,'Mago':2,'Arqueiro':3}[cls]:
+                            await c.dungeon('walk',dx=1,dy=0)
+                        elif clock.now >= p['dungeon_next_basic_attack']:
+                            await c.dungeon('attack')
+                            hits += 1
+                        clock.now += .4
+                    self.assertFalse(p['dungeon_active'])
+                    self.assertTrue(p['dungeon_claimed'])
+                    return (hits,round(clock.now-start,1),pots,p['gold'])
+
+                await talk()
+                report['lobos'] = await hunt('lobo',3)
+                await talk(2)
+                for i,(x,y) in enumerate([(1735,1060),(1170,1010)],1):
+                    p.update(x=x,y=y)
+                    await c.send('open_chest',chest_id=f'forest_ancient_0{i}')
+                await talk(2)
+                report['ruina'] = await hunt('guardiao',1)
+                await talk(2)
+                portal = (1380,1040)
+                await talk(point=portal)
+                report['ecos'] = await hunt('saqueador',3)
+                await talk()
+                self.assertEqual(p['crypt_quest'],'completed')
+                report['entrada'] = (p['level'],p['gold'])
+                report['cripta'] = await crypt()
+                await talk(3)
+                await talk(point=portal)
+                await talk(2)
+                report['vigilia'] = await hunt('saqueador',5)
+                await talk(2)
+                for x,y,*_ in game.VALEDOURO_MARKS:
+                    await talk(point=(x,y))
+                await talk()
+                self.assertEqual(p['valedouro_marks_step'],4)
+                trees = {str(i):dict(kind='wood',x=550+i*30,y=360,radius=10,ready_at=0) for i in range(2)}
+                with patch.dict(game.RESOURCE_WORLD,trees,clear=True):
+                    p.update(x=550,y=340)
+                    for tree in trees:
+                        await c.send('gather',node_id=tree)
+                for (_,x,y,_),key in zip(game.chronicle.STOPS,['talk0','talk1','oath0']):
+                    p.update(x=x,y=y)
+                    await c.send('journal',action=key)
+                report['juramento'] = p['gold']
+                for region,trade in [('vale','Alquimia'),('serra','Lapidação')]:
+                    await self.trail(c,region)
+                    await c.send('journal',action='make:'+trade)
+                    await c.send('journal',action='sell:'+trade)
+                self.assertEqual(p['gold'],report['juramento']+130)
+                await c.send('journal',action='promote')
+                self.assertEqual(game.chronicle.mastery(p)[0],game.chronicle.PATHS[cls][0])
+                report['especializacao'] = p['gold']
+                report['repeticao'] = await crypt()
+                self.assertEqual(p['gold'],report['especializacao']+80)
+                await c.close()
+                saved = game.load_character(cls)
+                self.assertEqual(saved['crypt_repeat_clears'],1)
+                self.assertEqual(saved['chronicle']['paths'],[cls])
+                self.assertEqual(saved['journey']['contracts'],130)
+                self.assertEqual(saved['journey']['repeats'],80)
+                self.assertEqual(saved['journey']['heals'],report['cripta'][2]+report['repeticao'][2])
+                print('Campanha',cls,report)
+
+    async def test_orders_both_factions(self):
+        for i,(name,region,trade,title) in enumerate([
+            ('Aldor','serra','Lapidação','Voz do Sino'),
+            ('Borin','vale','Alquimia','Mestre das Pontes')]):
+            c = await self.connect(name)
+            await self.campaign(c,i)
+            await c.send('journal',action='accept_order')
+            self.assertNotIn('commission',c.hero['chronicle'])
+            await self.trail(c,'vale')
+            await self.trail(c,'serra')
+            await c.send('journal',action='accept_order')
+            _,x,y,_ = game.chronicle.STOPS[2-i]
+            c.hero.update(x=x,y=y)
+            await c.send('journal',action='deliver_order')
+            self.assertEqual(c.hero['chronicle']['commission'],'active')
+            await c.send('journal',action='make:'+trade)
+            c.hero.update(x=300,y=300)
+            await c.send('journal',action='deliver_order')
+            self.assertEqual(c.hero['chronicle']['rep'],20)
+            c.hero.update(x=x,y=y)
+            for _ in range(2):
+                await c.send('journal',action='deliver_order')
+            await c.close()
+            saved = game.load_character(name)
+            self.assertEqual(saved['chronicle']['rep'],30)
+            self.assertEqual(saved['chronicle']['honor'],title)
+            self.assertEqual(saved['inventory'][game.chronicle.TRADES[trade][1]],0)
+            self.assertEqual(saved['gold'],250)
+
+    async def test_journey_clock(self):
+        from types import SimpleNamespace
+        import time
+        clock = SimpleNamespace(now=500.,time=time.time)
+        clock.monotonic = lambda:clock.now
+        with patch.object(game,'time',clock):
+            c = await self.connect('Aldor')
+            c.hero.update(x=350,y=340)
+            await c.send('interact')
+            clock.now += 65
+            await c.close()
+            clock.now += 5000
+            c = await self.connect('Aldor')
+            clock.now += 5
+            await c.send('journal',action='history')
+            self.assertIn('01:10',c.events[-1]['journal'])
+            await c.send('journal',action='history')
+            self.assertIn('history',c.events[-1]['options'])

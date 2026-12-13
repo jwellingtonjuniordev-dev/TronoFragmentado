@@ -1,4 +1,6 @@
-# Roteiro 1.1.0.8.7
+# Roteiro 1.1.0.8.8
+
+[Ensaio atual](MVP_1_1_0_8_8.md) com histórico, missões de facção e retomada. Priorizar partidas reais por classe, quedas em dupla e validação em dois PCs antes de ampliar grupos.
 
 A [integração](MVP_1_1_0_8_7.md) inclui Cripta em dupla, campanha Q001–Q003, facções, trilhos, especializações e contratos.
 

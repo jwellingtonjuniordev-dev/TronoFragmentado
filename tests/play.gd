@@ -2,6 +2,7 @@ extends SceneTree
 
 var game
 var entered := false
+var initial_pid := ""
 var invited := false
 var login := false
 var selected := false
@@ -9,7 +10,7 @@ var validated_names := false
 var phases := {}
 var rooms := {}
 var last_state := ""
-var route := ["Vale das Brumas","Leste","Leste","Norte","Norte","Norte","Leste","Norte","Leste","Leste","Leste","Entregar a expedição","Alquimia","Entregar Elixir","Especializar"]
+var route := ["Vale das Brumas","Leste","Leste","Norte","Norte","Norte","Leste","Norte","Leste","Leste","Leste","Entregar a expedição","Alquimia","Entregar Elixir","Especializar","Missão de facção","Histórico de aventura"]
 
 
 func _initialize():
@@ -52,7 +53,7 @@ func _process(_delta):
 		last_state = state
 		if route.is_empty():
 			print(game.profile.advanced, " ",game.profile.gold)
-			quit(0 if game.profile.advanced == "Paladino" and game.profile.gold == 165 else 1)
+			quit(0 if game.profile.advanced == "Paladino" and game.profile.gold == 165 and "Missão de facção" in game.chapter_text.text and "contratos: 65" in game.chapter_text.text else 1)
 			return false
 		var step = route.pop_front()
 		for button in game.chapters.get_children():
@@ -71,6 +72,13 @@ func _process(_delta):
 					button.pressed.emit()
 					invited = true
 		return false
+	if OS.has_environment("TEST_RECONNECT"):
+		if initial_pid.is_empty():
+			initial_pid = game.player_id
+		elif game.player_id != initial_pid:
+			print("Retomada ",game.profile.name," sala ",game.dungeon_stage+1)
+			quit(0 if game.dungeon_stage == 1 and not game.dungeon_active and not game.auto_combat and not game.profile.dungeon_claimed else 1)
+			return false
 	if not entered:
 		game.ledger.hide()
 		entered = true
@@ -81,6 +89,9 @@ func _process(_delta):
 		if game.dungeon_stage == 3:
 			phases[game.dungeon_boss_phase] = true
 	elif game.dungeon_stage == 4:
+		if OS.has_environment("TEST_RECONNECT"):
+			quit(1)
+			return false
 		print("Cripta ",game.profile.get("combat_class"),rooms,phases)
 		quit(0 if rooms.size() == 4 and phases.has(1) and phases.has(2) and phases.has(3) else 1)
 	return false

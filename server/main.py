@@ -3,6 +3,7 @@ import asyncio
 import logging
 import party
 import chronicle
+import journey
 import copy
 import json
 import math
@@ -438,13 +439,14 @@ def init_db():
     init_accounts(DB_PATH)
 
 
-SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle')
+SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey')
 
 def save_party(members):
     rows = []
     for p in members:
         sync_level_mana(p)
         sync_attribute_vitality(p)
+        journey.update(p,time.monotonic())
         rows.append((p['name'],json.dumps({k:p[k] for k in SAVE_FIELDS})))
     with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.executemany('INSERT INTO characters(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data',rows)
@@ -873,13 +875,19 @@ async def status(pid):
         sync_level_mana(p)
         attribute_points = ensure_attributes(p)
         sync_attribute_vitality(p)
+        journey.update(p,time.monotonic())
         text, actions = chronicle.journal(p)
         mate = party.partner(players,p)
         actions.update(party.options(players,p))
+        if p.get('history_open'):
+            text = journey.summary(p)
+            actions = {'history':'Voltar à campanha'}
+        else:
+            actions['history'] = 'Histórico de aventura'
         ally = dict(name=mate['name'],hp=mate['hp'],pos=mate.get('dungeon_pos')) if mate else {}
         await send(pid, {'type': 'profile', 'advanced':chronicle.mastery(p)[0],
                          'special_cd':max(0,p.get('strike_at',0)-time.monotonic()),
-                         'board':chronicle.board(p), 'ally':ally, 'journal': text, 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
+                         'board':[] if p.get('history_open') else chronicle.board(p), 'ally':ally, 'journal': text, 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
                          'valedouro_marks': valedouro_marks_profile(p),
@@ -1023,6 +1031,7 @@ def advance_room(p,stage,index):
         repeat_gold = 80
         repeat_xp = 60
         p['gold'] += repeat_gold
+        journey.count(p,'repeats',repeat_gold)
         p['xp'] += repeat_xp
         found_fragment = random.random() < 0.20
         if found_fragment:
@@ -1289,7 +1298,7 @@ async def lifespan(_app):
     with suppress(asyncio.CancelledError):
         await task
 
-VERSION = '1.1.0.8.7'
+VERSION = '1.1.0.8.8'
 app = FastAPI(title='Cronicas do Trono Fragmentado', version=VERSION, lifespan=lifespan)
 
 @app.get('/health')
@@ -1312,6 +1321,7 @@ async def socket(ws: WebSocket):
             p['x'],p['y'] = candidate
             break
     p['chronicle'] = {}
+    p['journey'] = {}
     fresh_hero_template = copy.deepcopy(p)
     joined = False
     async def enter_world():
@@ -1473,6 +1483,10 @@ async def socket(ws: WebSocket):
                 continue
             if kind == 'journal' and not p.get('dungeon_active'):
                 key = str(msg.get('action',''))
+                if key == 'history':
+                    p['history_open'] = not p.get('history_open')
+                    await status(pid)
+                    continue
                 if key.startswith(('accept:', 'invite:', 'disband')):
                     result, other = party.action(players,p,key)
                     if other:
@@ -1480,7 +1494,10 @@ async def socket(ws: WebSocket):
                         await send(other['id'],dict(type='notice',text=info))
                         await status(other['id'])
                 else:
+                    before = p['gold']
                     result = chronicle.act(p,key)
+                    if key.startswith('sell:') and p['gold'] > before:
+                        journey.count(p,'contracts',p['gold']-before)
                 save_character(p)
                 await send(pid,dict(type='notice',text=result))
                 await status(pid)
@@ -1493,6 +1510,7 @@ async def socket(ws: WebSocket):
                 else:
                     before = p.get('mana',100)
                     p['mana'] = min(p.get('max_mana',100), before + 50)
+                    journey.count(p,'mana')
                     p['inventory']['Pocao de mana'] -= 1
                     if p['inventory']['Pocao de mana'] <= 0:
                         del p['inventory']['Pocao de mana']
@@ -1686,6 +1704,7 @@ async def socket(ws: WebSocket):
                 elif kind=='use' and item in ('Pocao pequena','Pocao media','Pocao completa') and p['inventory'].get(item,0)>0 and p['hp']<p['max_hp']:
                     p['inventory'][item]-=1
                     if p['inventory'][item]==0: del p['inventory'][item]
+                    journey.count(p,'heals')
                     hp_before = p['hp']
                     p['hp']=min(p['max_hp'],p['hp']+{'Pocao pequena':35,'Pocao media':100,'Pocao completa':p['max_hp']}[item])
                     healed = p['hp'] - hp_before
@@ -1891,6 +1910,7 @@ async def socket(ws: WebSocket):
                         if p['inventory'].get('Pocao pequena',0) < 1:
                             await send(pid, {'type':'notice','text':'Sem pocoes pequenas para curar.'})
                             continue
+                        journey.count(p,'heals')
                         p['inventory']['Pocao pequena'] -= 1
                         p['hp'] = min(p['max_hp'],p['hp']+40)
                     else:
