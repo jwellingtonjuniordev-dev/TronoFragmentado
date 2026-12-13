@@ -1,0 +1,374 @@
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'server'))
+import main as game
+
+
+class Client:
+    """Drive the real socket handler, synchronizing on its next receive."""
+    def __init__(self):
+        self.inbox = asyncio.Queue()
+        self.ready = asyncio.Event()
+        self.events = []
+
+    async def accept(self):
+        pass
+
+    async def send_text(self, text):
+        await self.send_json(json.loads(text))
+
+    async def send_json(self, msg):
+        self.events.append(msg)
+        if msg['type'] == 'welcome':
+            self.id = msg['id']
+
+    async def receive_json(self):
+        self.ready.set()
+        msg = await self.inbox.get()
+        if msg is None:
+            raise game.WebSocketDisconnect()
+        return msg
+
+    async def send(self, kind, **args):
+        self.ready.clear()
+        await self.inbox.put(dict(type=kind, **args))
+        await asyncio.sleep(0)
+        if self.task.done():
+            await self.task
+            raise AssertionError('socket fechado')
+        await asyncio.wait_for(self.ready.wait(), 3)
+
+    async def dungeon(self, action, **args):
+        await self.send('dungeon_action', action=action, **args)
+
+    async def close(self):
+        await self.inbox.put(None)
+        await self.task
+
+    @property
+    def hero(self):
+        return game.players[self.id]
+
+
+class Game(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        storage = patch.multiple(game, DATA_DIR=root, DB_PATH=str(root/'test.sqlite3'),
+                                 LEGACY_DB_PATH=root/'absent')
+        storage.start()
+        self.addCleanup(storage.stop)
+        game.init_db()
+
+    async def connect(self, name):
+        c = Client()
+        c.task = asyncio.create_task(game.socket(c))
+        self.addAsyncCleanup(c.close)
+        await asyncio.wait_for(c.ready.wait(), 2)
+        await c.send('name', name=name, password='teste-local-123', register=not game.load_character(name))
+        return c
+
+    async def finish(self, c):
+        p = c.hero
+        p.update(x=1380, y=1040)
+        await c.dungeon('enter')
+        for stage in range(4):
+            self.assertEqual(p['dungeon_run_stage'], stage)
+            for _ in range(6):
+                await c.dungeon('walk', dx=1, dy=0)
+            for _ in range(25):
+                p['dungeon_next_basic_attack'] = 0
+                await c.dungeon('attack')
+                if p['dungeon_run_stage'] != stage:
+                    break
+        self.assertFalse(p['dungeon_active'])
+        self.assertTrue(p['dungeon_claimed'])
+
+    async def test_rewards(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(x=350, y=340, quest='completed', forest_quest='completed',
+                 guardian_quest='completed', crypt_quest='ready', skill_tree={'Mago': []})
+        for _ in range(2):
+            await c.send('interact')
+        self.assertEqual((p['gold'], p['level'], p['xp']), (400, 3, 100))
+        self.assertEqual(p['inventory']['Fragmento de metal antigo'], 2)
+        await self.finish(c)
+        await c.close()
+        game.init_db()
+        c = await self.connect('Aldor')
+        await self.finish(c)
+        saved = game.load_character('Aldor')
+        self.assertEqual((saved['gold'], saved['level'], saved['xp']), (1000, 5, 100))
+        self.assertEqual(saved['inventory']['Fragmento de metal antigo'], 5)
+        self.assertEqual(saved['skill_tree'], {'Mago': []})
+        self.assertEqual(saved['crypt_quest'], 'completed')
+
+    async def test_guardian(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(x=1380, y=1040, crypt_quest='completed', dungeon_stage=3)
+        await c.dungeon('enter')
+        for hp, phase in [(171,1),(170,2),(86,2),(85,3)]:
+            p.update(dungeon_enemy_hp=hp, dungeon_pos=[2,2], dungeon_enemy_pos=[8,2],
+                     dungeon_special_next=0, hp=100)
+            await game.crypt_tick(c.id,p,3,100)
+            self.assertEqual(p['dungeon_boss_phase'], phase)
+            self.assertEqual(len(p['dungeon_special_cells']), 3+phase*2)
+            self.assertAlmostEqual(p['dungeon_special_fire_at'], 101.55-phase*.15)
+            await game.crypt_tick(c.id,p,3,102)
+            self.assertEqual(p['hp'], 100-(17+5*phase))
+        for phase in (2,3):
+            self.assertEqual(sum(f'FASE {phase}!' in e.get('text','') for e in c.events),1)
+        p.update(dungeon_pos=[3,1], dungeon_special_next=0)
+        await game.crypt_tick(c.id,p,3,105)
+        self.assertTrue(all(game.crypt_valid(cell) for cell in p['dungeon_special_cells']))
+        before = p['hp']
+        p['dungeon_pos'] = [0,4]
+        await game.crypt_tick(c.id,p,3,107)
+        self.assertEqual(p['hp'],before)
+        await c.dungeon('leave')
+        await c.dungeon('enter')
+        self.assertEqual(p['dungeon_boss_phase'],1)
+
+    async def test_classes(self):
+        for cls in ('Guerreiro','Mago','Arqueiro'):
+            c = await self.connect(cls)
+            await c.send('choose_class', **{'class': cls})
+            self.assertEqual(c.hero['combat_class'], cls)
+            c.hero['crypt_quest'] = 'completed'
+            await self.finish(c)
+
+    async def test_connections(self):
+        a = await self.connect('Aldor')
+        b = await self.connect('Borin')
+        clone = await self.connect('Aldor')
+        self.assertFalse(clone.hero['name'])
+        a.hero.update(x=1380,y=1040,crypt_quest='completed',dungeon_stage=2)
+        await a.dungeon('enter')
+        await a.close()
+        a = await self.connect('Aldor')
+        self.assertEqual(a.hero['dungeon_stage'],2)
+        self.assertFalse(a.hero.get('dungeon_active'))
+        self.assertEqual(b.hero['dungeon_stage'],0)
+
+    def test_paths(self):
+        cells = [(x,y) for x in range(10) for y in range(5) if game.crypt_valid((x,y))]
+        self.assertEqual(len(cells),46)
+        for start in cells:
+            for dest in cells:
+                pos = start
+                for _ in cells:
+                    if pos == dest:
+                        break
+                    nxt = game.crypt_next_step(pos,dest)
+                    self.assertIn(nxt,cells)
+                    self.assertEqual(sum(abs(a-b) for a,b in zip(pos,nxt)),1)
+                    pos = nxt
+                self.assertEqual(pos,dest)
+
+    async def test_accounts(self):
+        check = game.accounts.authenticate
+        path = game.DB_PATH
+        self.assertTrue(check(path,'Aldor','teste-local-123',True))
+        self.assertFalse(check(path,'Aldor','outra-senha',True))
+        self.assertFalse(check(path,'Aldor','outra-senha'))
+        self.assertFalse(check(path,'Aldor','curta'))
+        c = await self.connect('Borin')
+        await c.close()
+        with game.sqlite3.connect(path) as db:
+            db.execute('DELETE FROM accounts WHERE hero=?',('Borin',))
+        self.assertFalse(check(path,'Borin','teste-local-123',True))
+        self.assertTrue(check(path,'Borin','nova-senha-123',recovery=True))
+        self.assertTrue(check(path,'Borin','nova-senha-123'))
+        self.assertEqual(game.load_character('Borin')['gold'],100)
+
+    async def campaign(self, c, oath=0):
+        p = c.hero
+        p['dungeon_claimed'] = True
+        await c.send('journal',action='talk0')
+        self.assertFalse(p['chronicle'])
+        for i,(_,x,y,_) in enumerate(game.chronicle.STOPS):
+            p.update(x=x,y=y)
+            if i==1:
+                await c.send('journal',action='talk1')
+                self.assertEqual(p['chronicle']['step'],1)
+                p['inventory']['Fragmento de madeira']=6
+            key = f'talk{i}' if i < 2 else f'oath{oath}'
+            await c.send('journal',action=key)
+            await c.send('journal',action=key)
+        self.assertEqual(p['gold'],250)
+        self.assertEqual(p['inventory']['Fragmento de madeira'],0)
+
+    async def test_campaign(self):
+        c = await self.connect('Aldor')
+        await self.campaign(c)
+        await c.close()
+        loaded = await self.connect('Aldor')
+        self.assertEqual(loaded.hero['chronicle'],dict(step=3,rep=10,faction='Vigias do Sino'))
+
+    async def test_party(self):
+        a,b,c = [await self.connect(n) for n in ('Aldor','Borin','Celeste')]
+        for client in (a,b,c):
+            client.hero.update(x=1380,y=1040,crypt_quest='completed')
+        await a.send('journal',action='invite:'+b.id)
+        await c.send('journal',action='accept:'+a.id)
+        self.assertNotIn('partner',c.hero)
+        await b.send('journal',action='accept:'+a.id)
+        await c.dungeon('enter')
+        for _ in range(2):
+            await b.dungeon('enter')
+            self.assertFalse(b.hero.get('dungeon_active'))
+            await self.finish(a)
+            for client in (a,b):
+                self.assertEqual(client.hero['gold'],700)
+                self.assertTrue(game.load_character(client.hero['name'])['dungeon_claimed'])
+            self.assertEqual(c.hero['dungeon_enemy_hp'],90)
+        await a.dungeon('enter')
+        await b.dungeon('enter')
+        await a.close()
+        self.assertFalse(b.hero['dungeon_active'])
+        self.assertNotIn('partner',b.hero)
+
+    async def trail(self,c,region):
+        from collections import deque
+        await c.send('journal',action='travel:'+region)
+        await c.send('journal',action='collect')
+        self.assertEqual(c.hero['chronicle']['region'],region)
+        rows = game.chronicle.board(c.hero)
+        queue = deque([(0,4,[])])
+        seen = set()
+        while queue:
+            x,y,path = queue.popleft()
+            if (x,y) in seen:
+                continue
+            seen.add((x,y))
+            if rows[y][x]=='X':
+                break
+            for key,(dx,dy) in game.chronicle.DIRECTIONS.items():
+                a,b = x+dx,y+dy
+                if 0<=a<7 and 0<=b<5 and rows[b][a]!='#':
+                    queue.append((a,b,path+[key]))
+        self.assertEqual(rows[y][x],'X')
+        for key in path:
+            await c.send('journal',action='step:'+key)
+        for _ in range(2):
+            await c.send('journal',action='collect')
+        self.assertFalse(game.chronicle.board(c.hero))
+
+    async def test_trails(self):
+        c = await self.connect('Aldor')
+        await self.campaign(c,1)
+        await c.send('journal',action='travel:serra')
+        self.assertFalse(game.chronicle.board(c.hero))
+        await self.trail(c,'vale')
+        await self.trail(c,'serra')
+        self.assertEqual(c.hero['chronicle']['rep'],20)
+        self.assertEqual(c.hero['inventory']['Cristal sonoro'],1)
+        self.assertEqual(c.hero['inventory']['Resina lunar'],1)
+
+    async def test_mastery(self):
+        c = await self.connect('Aldor')
+        await self.campaign(c)
+        p = c.hero
+        await c.send('journal',action='promote')
+        self.assertFalse(game.chronicle.mastery(p)[0])
+        p['chronicle']['rep'] = 20
+        p.update(gold=300,x=1380,y=1040,crypt_quest='completed',dungeon_stage=4)
+        for cls,(title,atk,defense,extra,heal) in game.chronicle.PATHS.items():
+            await c.send('choose_class',**{'class':cls})
+            before = game.bonuses(p)
+            await c.send('journal',action='promote')
+            await c.send('journal',action='promote')
+            self.assertEqual(game.bonuses(p),(before[0]+atk,before[1]+defense))
+            await c.dungeon('enter')
+            p.update(dungeon_pos=[7,2],strike_at=0,hp=50)
+            await c.dungeon('strike')
+            self.assertEqual(p['hp'],50+heal)
+            hp = p['dungeon_enemy_hp']
+            self.assertEqual(hp,90-14-game.bonuses(p)[0]-extra)
+            p['dungeon_next_basic_attack']=0
+            await c.dungeon('strike')
+            self.assertEqual(p['dungeon_enemy_hp'],hp)
+            await c.dungeon('leave')
+        self.assertEqual(p['gold'],0)
+        self.assertEqual(len(game.load_character('Aldor')['chronicle']['paths']),3)
+
+    async def test_trades(self):
+        c = await self.connect('Aldor')
+        await self.campaign(c,1)
+        p = c.hero
+        for trade,(raw,product,goods) in game.chronicle.TRADES.items():
+            p['inventory'][raw]=2
+            for verb in ['make','make','make','sell','exchange','sell']:
+                await c.send('journal',action=verb+':'+trade)
+            self.assertEqual(p['inventory'][goods],1)
+            self.assertEqual(p['inventory'][product],0)
+            self.assertEqual(p['professions'][trade],50)
+        self.assertEqual(game.load_character('Aldor')['gold'],410)
+
+    async def test_world(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(x=1735,y=1060)
+        for _ in range(2):
+            await c.send('open_chest',chest_id='forest_ancient_01')
+        self.assertEqual(sum(m['type']=='chest_reward' for m in c.events),1)
+        p.update(x=550,y=340)
+        wood = dict(kind='wood',x=550,y=360,radius=10,ready_at=0)
+        with patch.dict(game.RESOURCE_WORLD,{'tree':wood},clear=True):
+            for _ in range(2):
+                await c.send('gather',node_id='tree')
+            self.assertEqual(p['inventory']['Fragmento de madeira'],3)
+        p['inventory']['Fragmento de madeira'] = 6
+        with patch.object(game.random,'random', return_value=0):
+            for _ in range(2):
+                await c.send('craft',recipe='wood_plank')
+        self.assertEqual(p['inventory']['Tabua de madeira'],1)
+        await c.send('buy',item='Espada de ferro')
+        await c.send('equip',item='Espada de ferro')
+        self.assertEqual(p['equipment']['weapon'],'Espada de ferro')
+        mob = game.new_monster(0,'guardiao',590,395)
+        mob.update(x=570,y=360)
+        with patch.dict(game.monsters,{'0':mob},clear=True):
+            await c.send('class_skill')
+            after = mob['hp']
+            self.assertLess(after,420)
+            await c.send('class_skill')
+            self.assertEqual(mob['hp'],after)
+        await c.close()
+        c = await self.connect('Aldor')
+        self.assertEqual(c.hero['equipment']['weapon'],'Espada de ferro')
+        self.assertEqual(c.hero['skill_mastery']['Guerreiro'],1)
+        self.assertIn('forest_ancient_01',c.hero['chest_cooldowns'])
+
+    async def test_phase_during_warning(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        game.start_room(p,3)
+        p.update(dungeon_enemy_hp=171,dungeon_special_next=0)
+        await game.crypt_tick(c.id,p,3,100)
+        p['dungeon_enemy_hp'] = 170
+        await game.crypt_tick(c.id,p,3,102)
+        self.assertEqual(p['hp'],78)
+
+    async def test_old_save(self):
+        old = dict(name='Veterano',gold=888,level=9,inventory={'Pocao pequena':17},
+                   skill_tree={'Guerreiro':['power']},dungeon_claimed=True,dungeon_stage=4)
+        with game.sqlite3.connect(game.DB_PATH) as db:
+            db.execute('INSERT INTO characters VALUES(?,?)',('Veterano',json.dumps(old)))
+        self.assertTrue(await asyncio.to_thread(game.accounts.authenticate,game.DB_PATH,
+                                                'Veterano','teste-local-123',recovery=True))
+        c = await self.connect('Veterano')
+        for field in ('gold','level','skill_tree','dungeon_claimed','dungeon_stage'):
+            self.assertEqual(c.hero[field],old[field])
+        self.assertEqual(c.hero['inventory']['Pocao pequena'],17)
+        self.assertEqual(c.hero['chronicle'],{})

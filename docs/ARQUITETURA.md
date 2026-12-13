@@ -14,8 +14,12 @@ Godot 4 (cliente) <-- WebSocket JSON --> FastAPI (servidor)
 ## Servidor
 `server/main.py` mantém entidades, valida movimento, combate, interações, drops, fases de chefe e persistência. A implementação atual concentra funcionalidades num ficheiro e será modularizada progressivamente.
 
-## Persistência
-Personagens guardados por nome e estado serializado em SQLite. A evolução futura requer autenticação, sessões, migrações explícitas, transações e controlo de concorrência antes de disponibilizar servidores públicos.
+## Persistência e sessões
 
-## Limites conhecidos
-Protótipo local sem autenticação robusta, escalabilidade, instâncias reais de dungeon ou pipeline de testes do Godot em CI. Não expor a porta do servidor diretamente na internet.
+O servidor opera num único processo. O módulo accounts.py cria a tabela accounts com sal individual e derivação scrypt. A tabela characters mantém o progresso JSON e aceita perfis antigos sem chronicle. A ativação e recuperação são administrativas. Não há senha em claro na base. O WebSocket local não cifra o tráfego.
+
+party.py associa duas ligações por identificadores temporários. O servidor valida convites, entrada, dano e transições antes de enviar as notificações. A conclusão de uma sala grava ambos os personagens na mesma transação. A tentativa em curso e os convites são transitórios.
+
+chronicle.py valida objetivos, posição, facção, mapas, especializações e contratos. O painel F4 envia uma ação e recebe do servidor as opções válidas. A versão VERSION de main.py alimenta a API e o título da janela.
+
+Consulte [os testes](TESTES.md) e [o guia do MVP](MVP_1_1_0.md).

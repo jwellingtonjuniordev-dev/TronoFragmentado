@@ -2,7 +2,7 @@
 
 ## Pré-requisitos
 - Python 3.11 ou superior
-- Godot 4.x (compatibilidade exata deve ser validada localmente)
+- Godot 4.7.2 (versão testada sem interface gráfica)
 - Git (opcional, para versionamento)
 
 ## Servidor
@@ -27,3 +27,7 @@ A base de dados é criada pelo servidor. Antes de atualizar, **copie a SQLite co
 - `http://127.0.0.1:8000/health` deve responder quando o servidor está ativo.
 - Se a ligação falhar, confirme o endereço WebSocket configurado no cliente e a porta 8000.
 - Se o Godot apresentar erros de importação, reabra o projeto e aguarde a reimportação.
+
+## Primeiro acesso
+
+Consulte [Contas](MVP_1_1_0.md#contas) antes de abrir um personagem antigo. Confira a versão em http://127.0.0.1:8000/health.

@@ -2,7 +2,7 @@
 
 **MMORPG de fantasia medieval em desenvolvimento**, com um mundo original marcado por reinos fragmentados, alianças instáveis, ruínas ancestrais e a ameaça da Fenda. O projeto combina exploração, combate em tempo real, progressão de personagens, profissões, crafting, missões e batalhas contra chefes, numa apresentação 2.5D de pixel art detalhado inspirada na legibilidade dos RPGs clássicos.
 
-> Estado: protótipo jogável **MVP 1.0.1**; não é um MMORPG completo nem um lançamento de produção.
+> Estado: protótipo jogável **MVP 1.1.0**; não é um MMORPG completo nem um lançamento de produção.
 
 ## Tecnologias
 
@@ -18,7 +18,11 @@
 - Lobos, saqueadores e Guardião das Ruínas com fases, resistências e ataques telegrafados.
 - Missões com Tessa, exploração, baús, loot, experiência e progressão persistente.
 - Inventário, equipamento, forja, encantamentos, recolha de recursos e profissões.
-- **MVP 1.0.1:** início da linha narrativa da *Cripta do Sino Partido*, com investigação, caça e recompensa persistente.
+- Cripta navegável em quatro salas, Guardião do Sino em três fases e modo cooperativo em dupla.
+- Contas com senha, campanha Q001–Q003, duas facções e dois trilhos exploráveis.
+- Paladino, Arcanista, Patrulheiro, Alquimia, Lapidação, contratos e trocas.
+
+Consulte o [guia de jogo e ativação de personagens antigos](docs/MVP_1_1_0.md).
 
 ## Executar localmente
 
@@ -26,7 +30,7 @@
 2. No terminal, dentro de `server/`, instala as dependências do projeto (consulta `requirements.txt`).
 3. Inicia o servidor conforme `docs/INSTALACAO.md`.
 4. Abre `client/project.godot` no Godot e executa o projeto.
-5. Dentro do jogo, usa **N** para carregar o personagem pelo nome; **E** para interagir e **Q** para abrir o diário de missões.
+5. Entre com nome e senha. Use **E** para interagir, **Q** para missões, **F4** para campanha e grupos e **K** junto ao portal para entrar na Cripta.
 
 > **Dados pessoais:** a pasta de dados e ficheiros SQLite são excluídos do Git. Faz backup antes de atualizar.
 

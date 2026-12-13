@@ -347,6 +347,8 @@ const SMITH_RECIPES := [
 
 var key_previous := {}
 var name_input: LineEdit
+var password_input := LineEdit.new()
+var register_box := CheckBox.new()
 const HERO_CONFIG := "user://hero_profile.cfg"
 var remembered_hero: String = ""
 var show_shop := false
@@ -676,14 +678,16 @@ func _ask_sell(item: String, gear_id: String = "") -> void:
 func _equip_label(value: Variant) -> String:
 	return "Nao equipado" if value == null or str(value) == "" else str(value)
 
-func _submit_name(value: String) -> void:
+func _submit_name(_value: String) -> void:
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		socket.send_text(JSON.stringify({"type":"name", "name":value}))
-	name_input.hide()
-	name_input.release_focus()
-
+		socket.send_text(JSON.stringify({"type":"name", "name":name_input.text, "password":password_input.text, "register":register_box.button_pressed}))
+		password_input.clear()
+		register_box.button_pressed = false
+		name_input.hide()
 
 func _input(event: InputEvent) -> void:
+	if name_input.visible or ledger.visible:
+		return
 	if dungeon_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not name_input.visible:
 		var crypt_mouse := get_global_mouse_position()
 		var crypt_origin := Vector2(195, 151)
@@ -1150,7 +1154,63 @@ func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String, is_
 	else:
 		inventory_click_targets.append(target)
 
+var ledger := PanelContainer.new()
+var chapters := VBoxContainer.new()
+var chapter_text := Label.new()
+var last_options := {}
+var trail_map := GridContainer.new()
+var last_board := []
+
+func _build_journal() -> void:
+	ledger.position = Vector2(225, 75)
+	ledger.size = Vector2(510, 470)
+	add_child(ledger)
+	var scroll := ScrollContainer.new()
+	ledger.add_child(scroll)
+	chapters.custom_minimum_size.x = 484
+	scroll.add_child(chapters)
+	chapter_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chapters.add_child(chapter_text)
+	trail_map.columns = 7
+	chapters.add_child(trail_map)
+	ledger.hide()
+
+func _refresh_journal() -> void:
+	var option_map: Dictionary = profile.get("options", {})
+	var pos: Dictionary = players.get(player_id, {})
+	chapter_text.text = "VALEDOURO   /   F4 para voltar   ·   (%d, %d)\n\n%s\n\n%s" % [pos.get("x",0),pos.get("y",0),profile.get("journal",""),notice]
+	var board: Array = profile.get("board",[])
+	if board != last_board:
+		last_board = board.duplicate()
+		for tile in trail_map.get_children():
+			trail_map.remove_child(tile)
+			tile.queue_free()
+		for row in board:
+			for mark in row:
+				var tile := Label.new()
+				tile.custom_minimum_size = Vector2(63, 26)
+				tile.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				tile.text = mark
+				tile.modulate = {"@":Color("70ffcd"),"#":Color("a0abb8"),"X":Color("ffd27b")}.get(mark,Color.WHITE)
+				trail_map.add_child(tile)
+	if option_map == last_options:
+		return
+	last_options = option_map.duplicate()
+	for child in chapters.get_children():
+		if child != chapter_text and child != trail_map:
+			chapters.remove_child(child)
+			child.queue_free()
+	for key in option_map:
+		var button := Button.new()
+		button.text = option_map[key]
+		button.pressed.connect(_journal_action.bind(key))
+		chapters.add_child(button)
+
+func _journal_action(key: String) -> void:
+	socket.send_text(JSON.stringify({"type":"journal", "action":key}))
+
 func _ready() -> void:
+	_build_journal()
 	gathering_audio = AudioStreamPlayer.new()
 	gathering_audio.volume_db = -11.0
 	add_child(gathering_audio)
@@ -1161,15 +1221,33 @@ func _ready() -> void:
 	name_input = LineEdit.new()
 	name_input.position = Vector2(315, 165)
 	name_input.size = Vector2(320, 42)
+	name_input.max_length = 20
 	name_input.placeholder_text = "Nome do heroi (3-20 caracteres) + Enter"
 	name_input.visible = false
 	add_child(name_input)
-	name_input.text_submitted.connect(_submit_name)
+	name_input.text_submitted.connect(func(_value): password_input.grab_focus())
+	password_input.position = Vector2(0, 46)
+	password_input.size = Vector2(320, 42)
+	password_input.secret = true
+	password_input.max_length = 128
+	password_input.placeholder_text = "Senha (10–128 caracteres) + Enter"
+	name_input.add_child(password_input)
+	password_input.text_submitted.connect(_submit_name)
+	register_box.position = Vector2(0, 92)
+	register_box.text = "Criar conta para novo herói"
+	name_input.add_child(register_box)
+	var submit := Button.new()
+	submit.position = Vector2(0,132)
+	submit.size = Vector2(320,40)
+	submit.text = "Entrar"
+	register_box.toggled.connect(func(on): submit.text = "Criar conta" if on else "Entrar")
+	submit.pressed.connect(_submit_name.bind(""))
+	name_input.add_child(submit)
 	var cfg := ConfigFile.new()
 	if cfg.load(HERO_CONFIG) == OK:
 		remembered_hero = str(cfg.get_value("hero", "name", ""))
 		name_input.text = remembered_hero
-	var err := socket.connect_to_url("ws://127.0.0.1:8000/ws")
+	var err := socket.connect_to_url("ws://127.0.0.1:%s/ws" % (OS.get_environment("TRONO_PORT") if OS.has_environment("TRONO_PORT") else "8000"))
 	if err != OK:
 		npc_message = "Erro ao iniciar WebSocket: %s" % err
 
@@ -1271,9 +1349,10 @@ func _process(delta: float) -> void:
 			continue
 		match payload.get("type", ""):
 			"welcome":
+				DisplayServer.window_set_title("Crónicas do Trono Fragmentado · MVP " + str(payload.get("version","")))
 				player_id = str(payload.get("id", ""))
-				if remembered_hero.length() >= 3:
-					socket.send_text(JSON.stringify({"type":"name", "name":remembered_hero}))
+				name_input.show()
+				name_input.grab_focus()
 				for p in payload.get("players", []):
 					players[p["id"]] = p
 				_set_monsters(payload.get("monsters", []))
@@ -1420,6 +1499,7 @@ func _process(delta: float) -> void:
 					var cfg := ConfigFile.new()
 					cfg.set_value("hero", "name", remembered_hero)
 					cfg.save(HERO_CONFIG)
+					notice += " F4 · Campanha e grupos"
 			"smith_dialog":
 				dialog_speaker = "Ferreiro"
 				dialog_text = str(payload.get("text", ""))
@@ -1443,6 +1523,17 @@ func _process(delta: float) -> void:
 				dialog_text = str(payload.get("text", ""))
 				npc_message = dialog_speaker + ": " + dialog_text
 				show_dialog = true
+	if name_input.visible:
+		queue_redraw()
+		return
+	if _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
+		ledger.visible = not ledger.visible
+	if dungeon_active:
+		ledger.hide()
+	if ledger.visible:
+		_refresh_journal()
+		queue_redraw()
+		return
 	if _pressed_once(KEY_T) and not name_input.visible:
 		auto_combat = not auto_combat
 		auto_target_id = ""
@@ -1470,7 +1561,7 @@ func _process(delta: float) -> void:
 		show_professions = false
 		show_classes = false
 		show_skill_tree = false
-	if _pressed_once(KEY_N):
+	if _pressed_once(KEY_N) and str(profile.get("name", "")).is_empty():
 		name_input.show()
 		name_input.grab_focus()
 	if _pressed_once(KEY_M) and not name_input.visible:
@@ -1528,7 +1619,9 @@ func _process(delta: float) -> void:
 		var crypt_class_now := str(profile.get("combat_class", "Guerreiro"))
 		var crypt_range_now: int = 1 if crypt_class_now == "Guerreiro" else (3 if crypt_class_now == "Arqueiro" else 2)
 		var crypt_auto_ready: bool = auto_combat and dungeon_enemy_hp > 0 and crypt_distance_now <= crypt_range_now and dungeon_auto_attack_elapsed >= 0.8
-		if attack_key_pressed or crypt_auto_ready:
+		if _pressed_once(KEY_4) and profile.get("advanced","") != "":
+			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"strike"}))
+		elif attack_key_pressed or crypt_auto_ready:
 			dungeon_auto_attack_elapsed = 0.0
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"attack"}))
 		elif heal_key_pressed:
@@ -1748,6 +1841,11 @@ func _draw() -> void:
 				var pos := Vector2(float(p.get("x",0)), float(p.get("y",0)))
 				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false)
 	_draw_region_signs()
+	for npc in [["Halen",Vector2(980,320)],["Elira",Vector2(490,730)]]:
+		var loc: Vector2 = npc[1]
+		draw_circle(loc, 14, Color("487170"))
+		draw_circle(loc + Vector2(0,-14), 9, Color("edbd8e"))
+		draw_string(ThemeDB.fallback_font,loc+Vector2(-36,-29),str(npc[0])+" · F4",0,-1,15,Color.WHITE)
 	_draw_gather_markers()
 	_draw_night_lighting()
 	# Boss label above scenery and trees, centered without truncation.
@@ -2331,7 +2429,7 @@ func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(0, 0, 960, 45), Color("172329", 0.96))
 	draw_line(Vector2(0, 44), Vector2(960, 44), Color("c69a5c"), 2)
-	draw_string(font, Vector2(16, 29), "CRONICAS DO TRONO FRAGMENTADO   |   VALEDOURO", HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
+	draw_string(font, Vector2(16, 29), "CRÓNICAS DO TRONO FRAGMENTADO   |   VALEDOURO   ·   F4 CAMPANHA E GRUPOS", HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
 	# Painel fixo: indicadores, atalhos e mensagens ocupam linhas independentes.
 	# O mundo continua clicavel apenas acima de y=538; nao alterar limites de input.
 	draw_rect(Rect2(0, 538, 960, 102), Color("172329", 0.98))
@@ -2769,6 +2867,11 @@ func _draw_crypt_dungeon() -> void:
 				draw_rect(r.grow(-3), Color(1.0, 0.34, 0.25, 0.9), false, 2.5)
 			if cell in dungeon_click_path:
 				draw_rect(r.grow(-5), Color("91d3ac", 0.8), false, 2.0)
+	var ally: Dictionary = profile.get("ally",{})
+	if ally.get("pos") is Array:
+		var ally_at := origin + Vector2(ally.pos[0]+0.5,ally.pos[1]+0.5)*cell_size
+		draw_arc(ally_at,21,0,TAU,32,Color("65efc5"),3)
+		draw_string(font,Vector2(540,96),"%s · %d HP" % [ally.name,ally.hp],0,300,16,Color("65efc5"))
 	for torch_position in torch_positions:
 		var flame := 4.0 + sin(animation_time * 7.0 + torch_position.x) * 2.0
 		draw_circle(torch_position, 16.0, Color(1.0, 0.55, 0.15, 0.10))
@@ -2838,6 +2941,8 @@ func _draw_crypt_dungeon() -> void:
 		enemy_title += "  |  FASE %d/3" % dungeon_boss_phase
 	draw_string(font, Vector2(270, 410), enemy_title, HORIZONTAL_ALIGNMENT_LEFT, 450, 15, Color("ffb1a3"))
 	draw_string(font, Vector2(125, 471), "WASD / CLIQUE MOVER   [1] ATACAR   [T] AUTO: %s   [2] POCAO   [3] SAIR" % ("ON" if auto_combat else "OFF"), HORIZONTAL_ALIGNMENT_LEFT, 720, 15, Color("d5f0cb"))
+	if profile.get("advanced","") != "":
+		draw_string(font, Vector2(125,450), "[4] %s · %.1f s" % [profile.advanced,profile.special_cd],0,700,14,Color("ffd27b"))
 	var crypt_help: String = "PERIGO! Sai das celulas vermelhas! %.1f s" % dungeon_special_in if not dungeon_special_cells.is_empty() else "Azul: alcance | Verde: clique | Dourado: AUTO (T) | WASD interrompe."
 	draw_string(font, Vector2(125, 503), crypt_help, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("bac4c4"))
 	draw_string(font, Vector2(125, 533), "Ao vencer, avancas automaticamente para a sala seguinte | [3] sair", HORIZONTAL_ALIGNMENT_LEFT, 720, 12, Color("bac4c4"))

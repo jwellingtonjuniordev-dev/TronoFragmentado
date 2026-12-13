@@ -1,21 +1,18 @@
-# Roadmap — Crónicas do Trono Fragmentado
+# Roteiro de desenvolvimento
 
-## Estado atual
-Protótipo jogável em Valedouro, com cliente Godot, servidor Python, persistência SQLite e campanha inicial. **A Cripta do Sino Partido ainda não é uma dungeon instanciada**; o MVP 1.0.1 introduz a missão que prepara a entrada.
+## Implementado no MVP local 1.1.0
 
-## Próximas etapas
-1. **Cripta do Sino Partido:** mapa interior próprio, entrada/saída, salas, objetivos, encontros e chefe final; instanciamento seguro no servidor.
-2. **Campanha de Valedouro:** expandir Q001–Q003 e personagens Tessa, Halen e Elira, alinhados com os documentos narrativos.
-3. **Sistemas de grupo:** convites, partilha de objetivos, recompensas e instâncias cooperativas.
-4. **Mundo e facções:** novas regiões, reputação, escolhas e NPCs da Bíblia do Mundo.
-5. **Progressão:** classes avançadas, equipamentos, profissões, economia e habilidades adicionais.
-6. **Infraestrutura:** autenticação, separação em módulos, migrações, testes automatizados, métricas e proteção de rede.
-7. **Polimento:** animações, interface, áudio original, acessibilidade, balanceamento e otimização.
+O [guia do MVP](MVP_1_1_0.md) descreve as contas, a campanha, a Cripta em dupla, as duas regiões de exploração, as facções, as especializações e a economia. A progressão é guardada em SQLite.
+
+## Próximas validações sugeridas
+
+1. Realizar uma sessão visual a partir de uma conta nova, sem atalhos de teste. Medir a duração da campanha, a legibilidade e o equilíbrio dos prémios e habilidades.
+2. Validar o restauro de uma cópia autorizada de dados antigos e a recuperação de contas em ambiente de ensaio.
+3. Antes de acesso público, implementar TLS, controlo de tráfego, monitorização e testes de carga. Avaliar o custo da autenticação e das gravações por jogador.
+4. Considerar áreas contínuas para os trilhos, grupos maiores e novas ramificações narrativas após recolher feedback.
 
 ## Critérios de qualidade
 - Não perder progresso do jogador durante atualizações.
 - Recompensas concedidas pelo servidor, no máximo uma vez por objetivo.
 - Cliente e servidor testados em conjunto antes de marcar uma versão como aprovada.
 - Documentar limitações e funcionalidades ainda não implementadas.
-
-**Após 1.0.2:** transformar o painel tático em mapa interior navegável com inimigos, colisões e combate em tempo real.
