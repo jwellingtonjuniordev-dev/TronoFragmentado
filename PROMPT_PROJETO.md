@@ -58,3 +58,11 @@ Passaram 42 testes Python da raiz e 3 de navegação do servidor com dados desca
 ## Verificação da entrega
 
 Revisão local de código 443b483. A atualização de 27 arquivos sobre 4d73bd9 passou no teste de integridade e reproduziu todos os arquivos rastreados byte a byte. Dois clones locais avançaram com bancos sintéticos e backups independentes íntegros. O teste não usou PCs físicos.
+
+## Correção de login da 1.1.0.8.9 · 13/12/2026
+
+Base 36f42b1. O usuário informou credenciais inválidas pelos dois atalhos. Ambos apontavam para o mesmo ensaio separado das versões anteriores. Reproduzida a rejeição no banco vazio. A causa no PC do usuário ainda precisa ser confirmada. Não assumir perda de dados nem redefinir a senha.
+
+Aplicar Correcao_Login_1.1.0.8.9.zip sobre a 1.1.0.8.9. Consultar LEIA_LOGIN.txt. O localizador procura o usuário nos bancos locais e backups em modo de leitura. TESTAR_MVP e ESCOLHER_GODOT permitem criar cópia independente em recuperados ou continuar na existente. Enter sem nome usa a pasta de ensaio do atalho. O Godot separa sessões por pasta e mostra os personagens após autenticação. Bancos legados sem vínculo não são associados automaticamente.
+
+A primeira suíte revelou que faltava uri=True na conexão SQLite de leitura. Corrigido e retestado. Passaram 46 testes da raiz e 3 de navegação. Os quatro novos cobrem conta no banco anterior, senha correta e incorreta, vínculo, sessão separada, origem intacta, caminhos acentuados, cancelamento e ambiente do iniciador simulado. Godot aprovou praça e reconexão na sala 2 com seletor visível. ZIP de 13 arquivos conferido após extração, sem bancos. Próxima prioridade é confirmar CONTINUAR na mesma cópia após reabrir no Windows. Se falhar, solicitar apenas a mensagem e contagem de personagens, sem senha ou banco. Manter a publicação bloqueada até confirmação explícita.

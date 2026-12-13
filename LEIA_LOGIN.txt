@@ -1,0 +1,11 @@
+Crónicas do Trono Fragmentado • correção de login para 1.1.0.8.9
+
+1. Feche jogo e servidor. Extraia o ZIP sobre a pasta da versão 1.1.0.8.9, ao lado de client e server. Substitua os arquivos de código. Não apague pastas anteriores.
+2. Execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. A seleção do Godot vem antes da busca de conta.
+3. No console, digite apenas o nome de usuário da conta antiga. Use o nome do login, não o do personagem. Nunca digite a senha no console. Enter sem nome abre o ensaio atual.
+4. Confira a pasta, a data e o número de personagens. Selecione o número da origem desejada. CRIAR COPIA prepara uma cópia independente. CONTINUAR abre a base indicada. Em aberturas futuras procure a mesma conta e escolha CONTINUAR na cópia com o seu progresso. Repetir CRIAR COPIA cria outra cópia do banco antigo.
+5. Entre no jogo com a senha original, sem marcar criação de conta. A lista de personagens deve aparecer. Z abre a lista novamente.
+6. Se não encontrar a conta, digite A e indique o caminho completo para o arquivo characters.sqlite3 ou backup .sqlite3 da instalação anterior. Se estiver em outro PC, a busca local não o alcança. Feche o servidor antigo antes de transferir o banco por backup. Evite compartilhar bancos, senhas ou tokens.
+7. Se a conta aparecer com zero personagens, verifique outras cópias. Bancos antigos sem vínculo de conta precisam de migração separada. A correção não redefine senhas, não une bancos e não atribui personagens sem vínculo.
+
+Os ensaios ficam em %LOCALAPPDATA%\TronoFragmentado\ensaio-... e as cópias em %LOCALAPPDATA%\TronoFragmentado\recuperados. A base principal também pode estar em %USERPROFILE%\TronoFragmentado\data. O menu mostra o caminho selecionado antes de iniciar. INICIAR_JOGO.bat sozinho mantém a seleção padrão e não abre o localizador.

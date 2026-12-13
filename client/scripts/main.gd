@@ -559,17 +559,17 @@ var login_sent_resume := false
 var reconnect_hero := ""
 var login_reconnect_wait := 0.0
 var login_last_socket_state := -1
-const LOGIN_CONFIG := "user://account_session.cfg"
+var login_config := "user://account_" + OS.get_environment("TRONO_DATA_DIR").sha256_text() + ".cfg" if OS.has_environment("TRONO_DATA_DIR") else "user://account_session.cfg"
 
 func _login_store_token(token: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("session", "token", token)
-	cfg.save(LOGIN_CONFIG)
+	cfg.save(login_config)
 
 func _login_clear_token() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("session", "token", "")
-	cfg.save(LOGIN_CONFIG)
+	cfg.save(login_config)
 
 func _login_submit() -> void:
 	reconnect_hero = ""
@@ -697,7 +697,7 @@ func _login_resume() -> void:
 		return
 	login_sent_resume = true
 	var cfg := ConfigFile.new()
-	if cfg.load(LOGIN_CONFIG) == OK:
+	if cfg.load(login_config) == OK:
 		var token := str(cfg.get_value("session", "token", ""))
 		if not token.is_empty():
 			login_feedback.text = "A recuperar sessao..."
@@ -706,6 +706,7 @@ func _login_resume() -> void:
 	_login_show()
 var pending_new_hero_name: String = ""
 var class_picker: OptionButton
+var initial_list := false
 var saved_hero_picker: OptionButton
 var saved_hero_names: Array[String] = []
 const HERO_CONFIG := "user://hero_profile.cfg"
@@ -2191,7 +2192,7 @@ func _ready() -> void:
 	saved_hero_picker.mouse_filter = Control.MOUSE_FILTER_STOP
 	#saved_hero_picker.get_popup().mouse_filter = Control.MOUSE_FILTER_STOP
 	saved_hero_picker.item_selected.connect(_on_saved_hero_selected)
-	saved_hero_picker.hide() # Apenas a tecla Z apresenta a lista.
+	saved_hero_picker.hide()
 	add_child(saved_hero_picker)
 	var cfg := ConfigFile.new()
 	if cfg.load(HERO_CONFIG) == OK:
@@ -2351,6 +2352,11 @@ func _process(delta: float) -> void:
 					class_picker.show()
 			"hero_list":
 				_refresh_saved_hero_picker(payload.get("heroes", []))
+				if initial_list and reconnect_hero.is_empty() and not name_input.visible:
+					saved_hero_picker.show()
+					if saved_hero_picker.item_count == 1:
+						saved_hero_picker.set_item_text(0,"Sem heróis nesta conta · N para criar")
+				initial_list = false
 				if not reconnect_hero.is_empty():
 					for i in range(1, saved_hero_picker.item_count):
 						if saved_hero_picker.get_item_text(i) == reconnect_hero:
@@ -2375,7 +2381,7 @@ func _process(delta: float) -> void:
 				player_id = str(payload.get("id", ""))
 				# Uma nova ligacao deve substituir o estado da sessao anterior.
 				players.clear()
-				# Nao carregar automaticamente: permitir escolher o heroi existente.
+				initial_list = true
 				socket.send_text(JSON.stringify({"type":"list_heroes"}))
 				for p in payload.get("players", []):
 					players[str(p["id"])] = p

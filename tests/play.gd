@@ -28,6 +28,7 @@ func _process(_delta):
 		game.login_password.text = "teste-local-123"
 		game._login_submit()
 	if game.login_authorized and not selected and game.saved_hero_picker.item_count > 1:
+		assert(game.saved_hero_picker.visible)
 		selected = true
 		game.saved_hero_picker.select(1)
 		game.saved_hero_picker.item_selected.emit(1)
