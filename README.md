@@ -28,8 +28,9 @@ Comece pelo [guia de instalação e jogo](docs/MVP_1_1_0_8_9.md). Para sincroniz
 
 1. Instala **Python 3.12** e **Godot 4.7**.
 2. Execute `TESTAR_MVP_1_1_0_8_9.bat` na pasta extraída para usar dados separados. Se o Godot não for localizado, execute `ESCOLHER_GODOT.bat` e selecione o executável extraído. O servidor local exige autenticação.
-3. Entre com a sua conta ou marque Criar conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
-4. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões.
+3. Para localizar uma conta anterior, siga [as instruções de login](LEIA_LOGIN.txt). Use CONTINUAR para reabrir a mesma cópia recuperada.
+4. Entre com a sua conta ou marque Criar conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
+5. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões.
 
 > **Dados pessoais:** a pasta de dados e ficheiros SQLite são excluídos do Git. Faz backup antes de atualizar.
 

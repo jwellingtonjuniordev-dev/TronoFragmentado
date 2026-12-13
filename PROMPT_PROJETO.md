@@ -10,7 +10,7 @@ Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou 
 
 ## Referência de trabalho em 13/12/2026
 
-Trabalhe na branch local integracao/mvp-1.1.0.8.9, iniciada em 4d73bd9 (1.1.0.8.8). A base publicada anterior é o commit 80b5b99 da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
+Trabalhe na branch integracao/mvp-1.1.0.8.9, iniciada em 4d73bd9 (1.1.0.8.8). A base publicada anterior é o commit 80b5b99 da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
 
 Consulte README.md, docs/MVP_1_1_0_8_9.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP permite jogar. Para atualizar e publicar em dois PCs, use clones Git da mesma branch. Dados, contas e backups permanecem locais. Faça backup antes de atualizar e valide em TRONO_DATA_DIR temporário.
 
@@ -23,7 +23,7 @@ Consulte README.md, docs/MVP_1_1_0_8_9.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP 
 
 ## Histórico da base 1.1.0.8.8
 
-O usuário aprovou a 1.1.0.8.7 publicada. A 1.1.0.8.8 continua local. Consulte docs/MVP_1_1_0_8_8.md para instalar o pacote incremental sobre uma cópia da base. TESTAR_MVP_1_1_0_8_8.bat e ESCOLHER_GODOT.bat usam um novo diretório de ensaio. Não sincronize a branch nova antes da publicação.
+O usuário aprovou a 1.1.0.8.7 publicada. A 1.1.0.8.8 foi incorporada à 1.1.0.8.9. Consulte docs/MVP_1_1_0_8_8.md para instalar o pacote incremental sobre uma cópia da base. TESTAR_MVP_1_1_0_8_8.bat e ESCOLHER_GODOT.bat usam um novo diretório de ensaio. Não sincronize a branch nova antes da publicação.
 
 F4 agora oferece Histórico de aventura por herói com tempo conectado por objetivo, poções e receitas de contratos e repetições. Com 20 de reputação, os Vigias do Sino recebem O último toque e a Liga dos Artesãos recebe A ponte de âmbar. Cada missão concede título e 10 de reputação uma vez. O cliente tenta selecionar novamente o herói após queda na sessão aberta, com combate automático desligado.
 
@@ -35,7 +35,7 @@ Passaram quatro modos Godot 4.7.2 sem interface gráfica no Linux com personagen
 
 ## Versão de trabalho 1.1.0.8.9 · 13/12/2026
 
-Só publicar no GitHub depois de pedir e receber a confirmação do usuário para esta revisão. Não há autorização nesta etapa. Não alterar a versão anterior. Aplique a atualização incremental numa cópia da 1.1.0.8.8 e execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. O ensaio tem pasta própria. Veja docs/MVP_1_1_0_8_9.md.
+O usuário confirmou os testes e autorizou publicar a 1.1.0.8.9 com a correção de login a8d46a4 em branch própria. Preservar main e versões anteriores. Use um clone novo da branch ou extraia o ZIP completo em uma pasta nova e execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. O ensaio tem pasta própria. Veja docs/MVP_1_1_0_8_9.md.
 
 - O mantém os botões manuais e distribui pontos livres por confirmação. Cada cinco pontos dão três ao atributo da classe, um à vitalidade e um à agilidade.
 - F4 → Histórico de aventura mostra as missões concluídas com base nos estados salvos. As contagens de expedições e contratos por tipo começam nesta revisão. A forja usa ícones nas 30 receitas.
@@ -51,7 +51,7 @@ Passaram 42 testes Python da raiz e 3 de navegação do servidor com dados desca
 
 ## Próximas prioridades
 
-1. Rever index.html e solicitar confirmação antes da publicação. Conferir no Windows o iniciador, o chat durante combate, a leitura do histórico longo, a marcha e as combinações de itens fora do conjunto do Sino Partido.
+1. Conferir no Windows o iniciador, o chat durante combate, a leitura do histórico longo, a marcha e as combinações de itens fora do conjunto do Sino Partido.
 2. Em dois PCs, validar backups separados, queda física de rede em dupla, expiração da sessão, reinício com itens no chão e coletas concorrentes. Medir partidas reais por classe com habilidades antes de ajustar o equilíbrio.
 3. Propostas futuras incluem convites e cargos de guilda, contatos, bloqueio no chat, novo capítulo por facção e grupos maiores. Antes de acesso público, rever limites, moderação, TLS e carga.
 
@@ -65,4 +65,8 @@ Base 36f42b1. O usuário informou credenciais inválidas pelos dois atalhos. Amb
 
 Aplicar Correcao_Login_1.1.0.8.9.zip sobre a 1.1.0.8.9. Consultar LEIA_LOGIN.txt. O localizador procura o usuário nos bancos locais e backups em modo de leitura. TESTAR_MVP e ESCOLHER_GODOT permitem criar cópia independente em recuperados ou continuar na existente. Enter sem nome usa a pasta de ensaio do atalho. O Godot separa sessões por pasta e mostra os personagens após autenticação. Bancos legados sem vínculo não são associados automaticamente.
 
-A primeira suíte revelou que faltava uri=True na conexão SQLite de leitura. Corrigido e retestado. Passaram 46 testes da raiz e 3 de navegação. Os quatro novos cobrem conta no banco anterior, senha correta e incorreta, vínculo, sessão separada, origem intacta, caminhos acentuados, cancelamento e ambiente do iniciador simulado. Godot aprovou praça e reconexão na sala 2 com seletor visível. ZIP de 13 arquivos conferido após extração, sem bancos. Próxima prioridade é confirmar CONTINUAR na mesma cópia após reabrir no Windows. Se falhar, solicitar apenas a mensagem e contagem de personagens, sem senha ou banco. Manter a publicação bloqueada até confirmação explícita.
+A primeira suíte revelou que faltava uri=True na conexão SQLite de leitura. Corrigido e retestado. Passaram 46 testes da raiz e 3 de navegação. Os quatro novos cobrem conta no banco anterior, senha correta e incorreta, vínculo, sessão separada, origem intacta, caminhos acentuados, cancelamento e ambiente do iniciador simulado. Godot aprovou praça e reconexão na sala 2 com seletor visível. ZIP de 13 arquivos conferido após extração, sem bancos. Próxima prioridade é confirmar CONTINUAR na mesma cópia após reabrir no Windows. Se falhar, solicitar apenas a mensagem e contagem de personagens, sem senha ou banco. A autorização recebida vale apenas para esta entrega.
+
+## Publicação aprovada em 13/12/2026
+
+Os 49 testes Python passaram novamente com dados temporários. Código aprovado em a8d46a4, com atualização apenas de documentação após esse commit. Consulte a [branch da versão](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9) e LEIA_LOGIN.txt.
