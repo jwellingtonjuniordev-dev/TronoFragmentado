@@ -448,3 +448,60 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved['gold'],700)
             self.assertEqual(saved['crypt_repeat_clears'],0)
             self.assertTrue(saved['dungeon_claimed'])
+
+    def test_world_guardian_names(self):
+        bosses = {kind:game.new_monster(i,kind,x,y) for i,(x,y,kind) in enumerate(game.SPAWNS)
+                  if kind in ('guardiao','guardiao_tempestade')}
+        with patch.object(game,'monsters',bosses):
+            names = {m['kind']:(m['display_name'],m['max_hp']) for m in game.public_monsters()}
+        self.assertEqual(names,{'guardiao':('Guardião da Ruína',420),
+                                'guardiao_tempestade':('Guardião do Sino Partido',680)})
+        self.assertIn('Velkran',game.CRYPT_NAMES[-1])
+
+    async def test_guardian_quest_identity(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(x=350,y=340,quest='completed',forest_quest='completed',guardian_quest='locked')
+        await c.send('interact')
+        self.assertIn('Guardião da Ruína',c.events[-1]['text'])
+        await game.award_monster_kill(c.id,p,dict(kind='guardiao_tempestade',x=1840,y=860))
+        self.assertEqual(p['guardian_quest'],'active')
+        self.assertEqual(p['inventory']['Marca da Tempestade'],1)
+        self.assertNotIn('Selo das Ruinas',p['inventory'])
+        await game.award_monster_kill(c.id,p,dict(kind='guardiao',x=1560,y=1050))
+        self.assertEqual(p['guardian_quest'],'ready')
+        self.assertEqual(p['inventory']['Selo das Ruinas'],1)
+        await c.send('interact')
+        self.assertEqual(game.load_character('Aldor')['guardian_quest'],'completed')
+
+    async def test_duo_reconnect_after_room(self):
+        """A queda encerra a tentativa, mas preserva a sala de ambos."""
+        a = await self.connect('Aldor')
+        b = await self.connect('Borin')
+
+        async def enter_pair(first, second):
+            for member in (first, second):
+                member.hero.update(x=1380, y=1040)
+            await first.send('journal', action='invite:'+second.id)
+            await second.send('journal', action='accept:'+first.id)
+            await first.dungeon('enter')
+            await second.dungeon('enter')
+
+        for member in (a, b):
+            member.hero['crypt_quest'] = 'completed'
+        await enter_pair(a, b)
+        a.hero.update(dungeon_pos=[9,3], dungeon_enemy_hp=1)
+        await a.dungeon('attack')
+        await a.close()
+        self.assertFalse(b.hero['dungeon_active'])
+        previous_id = a.id
+        a = await self.connect('Aldor')
+        self.assertNotEqual(a.id, previous_id)
+        self.assertNotIn('partner', a.hero)
+        await enter_pair(a, b)
+        for member in (a, b):
+            self.assertTrue(member.hero['dungeon_active'])
+            self.assertEqual(member.hero['dungeon_run_stage'], 1)
+            self.assertEqual(member.hero['dungeon_enemy_hp'], game.CRYPT_MAX_HP[1])
+            self.assertEqual(member.hero['gold'], 100)
+            self.assertFalse(member.hero['dungeon_claimed'])

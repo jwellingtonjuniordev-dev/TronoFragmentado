@@ -8,31 +8,27 @@ Leia este prompt, confira a revisão atual, o diff local e os documentos mais re
 
 Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou tentativa com falha, gere uma versão integral atualizada deste prompt. Mantenha estas instruções. Atualize data, revisão, entregas, evidências, testes executados e pendentes, melhorias, novas funcionalidades e próximo passo. Mova itens resolvidos para o histórico resumido. Diferencie código encontrado, comportamento observado e sugestões. Grave em PROMPT_PROJETO.md e entregue o link com um resumo das mudanças. Sem escrita, devolva o prompt completo para copiar. Não publique sem autorização. Ao preparar um MVP, siga docs/FLUXO_PUBLICACAO_MVP.md e confirme o commit remoto antes de anunciar publicação.
 
-## Correção de referência em 13/12/2026
+## Referência de trabalho em 13/12/2026
 
-A versão de desenvolvimento confirmada é **1.1.0.8.6** na branch [atualizacao/mvp-1.1.0.8.5](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/atualizacao/mvp-1.1.0.8.5). O commit 577091f introduz essa versão e o posterior 0456c08 inclui vestuário e mudanças na missão de Tessa. Preserve ambos. Leia o README e docs/MVP_1_1_0_8_6.md dessa branch. O publicador indicado é PUBLICAR_ATUALIZACOES.bat.
+Continue a partir da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
 
-Integração local 1.1.0.8.7 a partir de 0456c08. Inicialmente faltavam o servidor de saúde e o diretório de execução da navegação. Após corrigir o ambiente, os 18 testes originais passaram com SQLite temporário.
-Os 31 testes Python passaram após a integração. O ensaio Godot tentou autenticar antes da ligação. O teste agora aguarda a abertura do WebSocket.
-Painel F4 e dupla passaram em Godot com contas da base de desenvolvimento. Cadastro adaptado ao modelo de conta com vários heróis. Proteção contra formato de conta da main adicionada.
-A nova rodada individual passou com Guerreiro, Mago e Arqueiro. Adicionados ensaios de restauro de backup e golpe final simultâneo. O atalho PowerShell antigo passa pelo fluxo de revisão do MVP.
+Consulte README.md, docs/MVP_1_1_0_8_7.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP permite jogar. Para atualizar e publicar em dois PCs, use clones Git da mesma branch. Dados, contas e backups permanecem locais. Faça backup antes de atualizar e valide em TRONO_DATA_DIR temporário.
 
-## Estado consolidado · 13/12/2026
+## Entregas
 
-A versão atual de trabalho é a **1.1.0.8.7**, branch local integracao/mvp-1.1.0.8.7. Base 0456c08 sobre 577091f, com funcionalidades selecionadas de a289b2e. Leia docs/MVP_1_1_0_8_7.md, README.md e docs/FLUXO_PUBLICACAO_MVP.md. O GitHub continua com a main paralela e a branch de desenvolvimento original. Não houve publicação desta integração.
+- Godot 4.7.2, Python 3.12, FastAPI, WebSocket e SQLite. Cadastro pelo cliente, vários heróis por conta, seleção com Z, classes permanentes, banco, atributos, trajes, inventário, forja e talentos. ESCOLHER_GODOT.bat seleciona o executável e inicia o ensaio separado.
+- Guardião do Sino Partido (guardiao_tempestade, 680 HP) concede a Marca da Tempestade. Guardião da Ruína (guardiao, 420 HP) é o alvo do Selo das Ruínas de Tessa. Preserve identificadores, atlas e itens. Velkran permanece no fim da Cripta.
+- Cripta 12 × 7 com quatro salas, três fases, avisos e esquiva. F4 para duplas e K no portal. Progresso entre salas salvo numa transação para ambos. Primeira vitória por herói com 700 XP, 600 de ouro e três fragmentos. Repetições com 60 XP, 80 de ouro e proteção após oito conclusões sem equipamento.
+- Campanha Q001–Q003, Tessa, Halen, Elira, duas facções, reputação, dois trilhos táticos, Alquimia, Lapidação, trocas e contratos. Especializações Paladino, Arcanista e Patrulheiro com golpe na tecla 4.
 
-- Preservados os trajes, Marcas de Valedouro, atributos, banco, inventário, heróis por conta, classes permanentes, Cripta 12 × 7 com Velkran, recompensas repetidas e proteção de saque após oito conclusões sem peça.
-- Adicionados cadastro pelo cliente, F4, duplas, Q001–Q003, Vigias do Sino e Liga dos Artesãos, Vale das Brumas e Serra do Eco em tabuleiros, reputação, Alquimia, Lapidação, contratos e especializações Paladino, Arcanista e Patrulheiro. A tecla 4 ativa o golpe especial. A mudança de fase mantém o dano já anunciado.
-- Os scripts de publicação usam o fluxo de revisão de desenvolvimento. O ZIP não é clone Git. Use TESTAR_MVP_1_1_0_8_7.bat no Windows para ensaio separado. Não copie a base de contas da main para esta versão. Faça backup e teste com cópia antes de usar dados anteriores.
+## Validação concluída
 
-## Testes e resultados
+O usuário confirmou a validação manual da atualização e autorizou a publicação no GitHub. Nesta rodada passaram os 36 testes da raiz e os 3 de navegação do servidor com dados descartáveis. Incluem 6.400 pares de células, identidade e recompensas dos guardiões, propriedade de personagens, restauro, golpe simultâneo e retomada em dupla. O novo teste encerra uma conexão após vencer a primeira sala, reconecta, refaz a dupla e confirma a segunda sala com os saldos intactos.
 
-Passaram 33 testes na raiz e 3 de navegação dentro de server, incluindo os 18 originais, 6.400 pares de células, registro, propriedade de personagens, preservação de dados, golpe simultâneo, recompensas, backup e restauro. Os testes usam bases temporárias e perfis sintéticos.
+Os três modos de tests/play.py passaram no Godot sem interface gráfica. Os clientes selecionaram heróis e conferiram os títulos dos guardiões. Guerreiro, Mago e Arqueiro completaram a Cripta individualmente. Guerreiro e Mago também completaram em dupla. O painel F4 terminou com Paladino e 165 de ouro. Esses ensaios usam personagens preparados. Não equivalem a uma campanha integral desde o cadastro.
 
-Godot 4.7.2 sem interface gráfica passou nos três modos de tests/play.py. Todas as classes completaram as quatro salas e viram as três fases. Guerreiro e Mago completaram em dupla. O painel F4 percorreu o Vale, fabricou, vendeu e desbloqueou Paladino com saldo de 165. Esses cenários iniciam com progresso preparado. Consulte o guia para repetir os comandos.
+## Próxima etapa
 
-## Próxima ação e pendências
-
-Prioridade alta para teste visual no Windows desde o cadastro, seleção Z, trajes, movimento, convites, F4 e campanha sem atalhos. Validar também launcher, restauro de uma cópia autorizada de 1.1.0.8.6 e sincronização entre PCs. O Windows e os dados reais não foram usados nesta rodada.
-
-Sugestões futuras incluem ajustes de equilíbrio com medições, testes de reconexão em partidas longas, mais histórias por facção e grupos maiores. Manter o servidor local. Acesso público exigiria uma revisão de infraestrutura. Se houver autorização expressa para publicar a integração, preservar as duas referências antigas e verificar o commit remoto da nova branch.
+1. Acompanhar uma campanha completa desde a criação de conta. Registrar tempo por missão, dificuldade por classe, consumo de poções e saldo após contratos e repetições antes de propor ajustes de equilíbrio.
+2. Verificar sincronização do código em dois PCs com backups separados. Ensaiar quedas reais de rede durante a conclusão de uma sala e a recuperação de sessão. O teste atual simula a desconexão no servidor.
+3. Avaliar novas histórias por facção e grupos maiores após os dados de jogo. Para eventual acesso público, revisar TLS, limites de tráfego, métricas e carga. Manter a execução local por enquanto.

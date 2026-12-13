@@ -779,8 +779,19 @@ async def send(pid, message):
         with suppress(WebSocketDisconnect, RuntimeError, OSError):
             await ws.send_json(message)
 
+# Os identificadores de combate e de saque permanecem estáveis.
+GUARDIAN_NAMES = {
+    'guardiao_tempestade': 'Guardião do Sino Partido',
+    'guardiao': 'Guardião da Ruína',
+}
+
+
+def monster_name(kind):
+    return GUARDIAN_NAMES.get(kind, kind.replace('_', ' ').capitalize())
+
+
 def public_monsters():
-    return [{**{k: m[k] for k in ('id', 'kind', 'x', 'y', 'hp', 'max_hp', 'alive')}, 'boss_phase': m.get('boss_phase', 1), 'effects': {effect: max(0.0, round(data['until'] - time.monotonic(), 1)) for effect, data in m.get('effects', {}).items() if data['until'] > time.monotonic()}} for m in monsters.values()]
+    return [{**{k: m[k] for k in ('id', 'kind', 'x', 'y', 'hp', 'max_hp', 'alive')}, 'display_name': monster_name(m['kind']), 'boss_phase': m.get('boss_phase', 1), 'effects': {effect: max(0.0, round(data['until'] - time.monotonic(), 1)) for effect, data in m.get('effects', {}).items() if data['until'] > time.monotonic()}} for m in monsters.values()]
 
 def public_player(p):
     return {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
@@ -914,13 +925,13 @@ async def award_monster_kill(pid, p, m):
         for reward, chance in zip(choices, (0.15, 0.07)):
             if reward in ITEMS and random.random() < chance:
                 award_crypt_gear(p, reward)
-                await send(pid, {'type':'notice','text':f'TEMPESTADE: equipamento raro {reward}! (classe exclusiva)'})
+                await send(pid, {'type':'notice','text':f'Guardião do Sino Partido: equipamento raro {reward}! (classe exclusiva)'})
                 await send(pid, {'type':'item_float','x':m['x'],'y':m['y']-25,'text':'+' + reward})
     # Quest progress is awarded only by a confirmed guardian kill.
     if m['kind'] == 'guardiao' and p.get('guardian_quest') == 'active':
         p['guardian_quest_kills'] = max(1, int(p.get('guardian_quest_kills', 0)))
         p['guardian_quest'] = 'ready'
-        await send(pid, {'type':'notice', 'text':'Missao: Guardiao derrotado! Entrega um Selo a Tessa.'})
+        await send(pid, {'type':'notice', 'text':'Missão: Guardião da Ruína derrotado! Entrega um Selo a Tessa.'})
     # Independent rare loot roll per defeated monster.
     rare_item = {'lobo':'Presa de lobo', 'saqueador':'Adaga enferrujada',
                  'guardiao':'Fragmento de metal antigo'}.get(m['kind'])
@@ -942,7 +953,7 @@ async def award_monster_kill(pid, p, m):
     if m['kind']=='lobo' and p['quest']=='active': p['kills']+=1
     while p['xp']>=p['level']*100:
         p['xp']-=p['level']*100; p['level']+=1; p['max_hp']+=10; p['hp']=p['max_hp']
-    await send(pid,{'type':'notice','text':f'Loot: {item}, {gold} ouro. +XP!' + (' Selo das Ruinas: entrega a Tessa na missao do Guardiao.' if m['kind']=='guardiao' else '')})
+    await send(pid,{'type':'notice','text':f'Loot: {item}, {gold} ouro. +XP!' + (' Selo das Ruinas: entrega a Tessa na missão do Guardião da Ruína.' if m['kind']=='guardiao' else '')})
     await send(pid,{'type':'combat_reward','x':m['x'],'y':m['y'],'gold':gold,'xp':earned_xp})
     await send(pid,{'type':'item_float','x':m['x'],'y':m['y'],'text':'+' + item})
     if rare_item and p['inventory'].get(rare_item, 0) > 0 and rare_drop:
@@ -1159,7 +1170,7 @@ async def simulation():
                     m.update(x=x, y=y, hp=m['max_hp'], alive=True, route=[], next_route_at=0., last_special=now, effects={}, boss_phase=1, pulse_warning=None)
                     changed = True
                     if m['kind'] in ('guardiao', 'guardiao_tempestade'):
-                        await broadcast({'type':'guardian_spawned', 'text':('O GUARDIAO DA TEMPESTADE DESPERTOU!' if m['kind']=='guardiao_tempestade' else 'O GUARDIAO DO SINO PARTIDO DESPERTOU!')})
+                        await broadcast({'type':'guardian_spawned', 'text':f'O {monster_name(m["kind"]).upper()} DESPERTOU!' })
                 continue
             # Boss phases: transitions are server-owned and reset on respawn.
             if m['kind'] in ('guardiao', 'guardiao_tempestade'):
@@ -1170,8 +1181,7 @@ async def simulation():
                     m['last_special'] = now  # Fair warning before the next pulse.
                     await broadcast({'type': 'guardian_phase', 'phase': new_phase,
                                      'x': m['x'], 'y': m['y'],
-                                     'text': ('O GUARDIAO DESPERTA A FURIA DAS RUINAS!' if new_phase == 2
-                                              else 'O GUARDIAO ENTROU EM FURIA FINAL!')})
+                                     'text': monster_name(m['kind']).upper() + (' · FASE 2!' if new_phase == 2 else ' · FÚRIA FINAL!')})
                     changed = True
             # Debuffs are resolved by the server, not the client.
             for effect_name, effect in list(m.get('effects', {}).items()):
@@ -1216,7 +1226,7 @@ async def simulation():
                         hits.append({'target_id': victim['id'], 'target_x': victim['x'], 'target_y': victim['y'], 'damage': dealt})
                         if victim['hp'] == 0:
                             victim['x'], victim['y'], victim['hp'] = 480., 360., victim['max_hp']
-                            await send(victim['id'], {'type': 'notice', 'text': 'Foste derrotado pelo pulso do Guardiao.'})
+                            await send(victim['id'], {'type': 'notice', 'text': f'Foste derrotado pelo pulso do {monster_name(m["kind"])}.' })
                             await broadcast({'type': 'state', 'player': public_player(victim)})
                         await status(victim['id'])
                     await broadcast({'type': 'guardian_pulse_resolved', 'x': warning['x'], 'y': warning['y'],
@@ -1983,17 +1993,17 @@ async def socket(ws: WebSocket):
                     p['guardian_quest_kills'] = 0
                     if p['name']: save_character(p)
                     await status(pid)
-                    await send(pid,{'type':'npc','name':'Tessa','text':'O Guardiao das Ruinas ameaca Valedouro. Derrota-o uma vez, recolhe o Selo das Ruinas e regressa. Nao vendas a reliquia!'})
+                    await send(pid,{'type':'npc','name':'Tessa','text':'O Guardião da Ruína ameaça Valedouro. Derrota-o uma vez, recolhe o Selo das Ruinas e regressa. Nao vendas a reliquia!'})
                 elif p['quest']=='completed' and p.get('guardian_quest') == 'active':
                     count = int(p.get('guardian_quest_kills',0))
                     seal = int(p['inventory'].get('Selo das Ruinas',0))
-                    await send(pid,{'type':'npc','name':'Tessa','text':f'Derrota o Guardiao ({min(count,1)}/1) e traz um Selo das Ruinas ({min(seal,1)}/1).'})
+                    await send(pid,{'type':'npc','name':'Tessa','text':f'Derrota o Guardião da Ruína ({min(count,1)}/1) e traz um Selo das Ruinas ({min(seal,1)}/1).'})
                 elif p['quest']=='completed' and p.get('guardian_quest') == 'ready':
                     if int(p['inventory'].get('Selo das Ruinas',0)) < 1:
                         p['guardian_quest'] = 'active'
                         if p['name']: save_character(p)
                         await status(pid)
-                        await send(pid,{'type':'npc','name':'Tessa','text':'Perdeste o Selo. Derrota novamente o Guardiao e traz-me um Selo das Ruinas.'})
+                        await send(pid,{'type':'npc','name':'Tessa','text':'Perdeste o Selo. Derrota novamente o Guardião da Ruína e traz-me um Selo das Ruinas.'})
                     else:
                         p['inventory']['Selo das Ruinas'] -= 1
                         if p['inventory']['Selo das Ruinas'] == 0:
@@ -2012,7 +2022,7 @@ async def socket(ws: WebSocket):
                     p['crypt_raiders'] = 0
                     if p['name']: save_character(p)
                     await status(pid)
-                    await send(pid, {'type':'npc','name':'Tessa','text':'Ecos da Cripta do Sino Partido: investiga as ruinas a sudeste, perto do Guardiao. Usa E junto ao portal antigo.'})
+                    await send(pid, {'type':'npc','name':'Tessa','text':'Ecos da Cripta do Sino Partido: investiga as ruinas a sudeste, perto do Guardião da Ruína. Usa E junto ao portal antigo.'})
                 elif p.get('crypt_quest') == 'active':
                     await send(pid, {'type':'npc','name':'Tessa','text':'Procura o portal antigo a sudeste das ruinas e usa E para investigar.'})
                 elif p.get('crypt_quest') == 'investigated':
@@ -2028,7 +2038,7 @@ async def socket(ws: WebSocket):
                     await status(pid)
                     await send(pid, {'type':'npc','name':'Tessa','text':'O Sino Partido guarda um segredo. Recebeste 400 XP, 300 ouro e 2 fragmentos antigos. A Cripta sera a nossa proxima expedicao.'})
                 elif p.get('crypt_quest') == 'completed' and not p.get('dungeon_claimed', False):
-                    await send(pid, {'type':'npc','name':'Tessa','text':'A primeira pista da Cripta foi descoberta. Vence o Guardiao do Sino Partido e regressa para uma nova missao.'})
+                    await send(pid, {'type':'npc','name':'Tessa','text':'A primeira pista da Cripta foi descoberta. Vence Velkran na Cripta e regressa para uma nova missao.'})
                 elif p.get('crypt_quest') == 'completed' and p.get('bell_echo_quest','locked') == 'locked':
                     p['bell_echo_quest'] = 'active'
                     save_character(p)
@@ -2307,7 +2317,7 @@ async def socket(ws: WebSocket):
                         elif class_name_selected == 'Arqueiro':
                             m.setdefault('effects', {})['slow'] = {'until':now + (2.0 if m['kind'] == 'guardiao' else 4.0)}
                     m['hp']=max(0,m['hp']-target_damage)
-                    await send(pid,{'type':'notice','text':f'{m["kind"].capitalize()}: -{target_damage} HP'})
+                    await send(pid,{'type':'notice','text':f'{monster_name(m["kind"])}: -{target_damage} HP'})
                     await broadcast({'type':'combat_hit','target_id':m['id'],'x':m['x'],'y':m['y'],'damage':target_damage,'attacker_id':pid,'critical':bool(critical_hit and target_index == 0),'skill':special})
                     if m['hp']==0:
                         m['alive']=False; m['respawn_at']=now+(300 if m['kind']=='guardiao_tempestade' else (180 if m['kind']=='guardiao' else 9))

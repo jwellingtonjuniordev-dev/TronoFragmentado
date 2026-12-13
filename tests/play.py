@@ -1,4 +1,6 @@
 """Run three independent Godot clients against a disposable local world."""
+import json
+import sqlite3
 import os
 import socket
 import subprocess
@@ -17,14 +19,12 @@ with tempfile.TemporaryDirectory() as tmp:
     import main, account_security
     main.LEGACY_DB_PATH = Path(tmp)/'absent'
     main.init_db()
-    original = main.load_character
     def fixture(name):
         if os.getenv('TEST_BOARD'):
             return dict(name=name, dungeon_claimed=True, dungeon_stage=4, gold=200,
                         chronicle=dict(step=3,rep=15,faction='Vigias do Sino'))
-        return original(name) or dict(name=name, crypt_quest='completed', combat_class=name,
+        return dict(name=name, crypt_quest='completed', combat_class=name,
                                       level=12, hp=300, max_hp=300)
-    main.load_character = fixture
     original_status = main.status
     async def spawn(pid):
         hero = main.players[pid]
@@ -50,6 +50,9 @@ with tempfile.TemporaryDirectory() as tmp:
         classes = ['Guerreiro']
     for cls in classes:
         owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")
+        with sqlite3.connect(main.DB_PATH) as db:
+            db.execute("INSERT INTO characters(name,data) VALUES (?,?)",(cls,json.dumps(fixture(cls))))
+        db.close()
         main.claim_new_character(main.DB_PATH,owner,cls)
         env = dict(os.environ,TEST_CLASS=cls,XDG_DATA_HOME=tmp+'/'+cls,TRONO_PORT=str(sock.getsockname()[1]))
         runs.append(subprocess.Popen(cmd+['--max-fps','60','--script',str(root/'tests/play.gd')],env=env))

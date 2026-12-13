@@ -1742,11 +1742,11 @@ func _item_description(item: String) -> String:
 		"Pocao pequena": return "Consumivel | Recupera 35 HP | Clica para usar"
 		"Pele de lobo": return "Material | Vende ao Ferreiro por 5 ouro"
 		"Retalho de tecido": return "Material | Vende ao Ferreiro por 8 ouro"
-		"Selo das Ruinas": return "Reliquia | Entrega a Tessa na missao do Guardiao"
+		"Selo das Ruinas": return "Reliquia | Entrega a Tessa na missão do Guardião da Ruína"
 		"Lamina de presas": return "Arma +14 ataque | Fabricada no ferreiro"
 		"Presa de lobo": return "Material raro 15% | 2 presas + 1 barra = Lamina"
 		"Adaga enferrujada": return "Drop raro 20% | Forja escudos e espadas"
-		"Fragmento de metal antigo": return "Drop raro 15% do Guardiao"
+		"Fragmento de metal antigo": return "Drop raro 15% do Guardião da Ruína"
 		"Minerio de ferro": return "Minerio: 70% na rocha | 3 minerios = 1 barra"
 		"Barra de ferro": return "Material | Usada para criar Lamina de presas"
 		"Madeira": return "Recurso recolhido em arvores"
@@ -2309,10 +2309,12 @@ func _process(delta: float) -> void:
 				for p in payload.get("players", []):
 					players[str(p["id"])] = p
 				_set_monsters(payload.get("monsters", []))
+				var active_guardians := PackedStringArray()
 				for boss in payload.get("monsters", []):
 					if str(boss.get("kind", "")) in ["guardiao", "guardiao_tempestade"] and bool(boss.get("alive", false)):
-						guardian_banner = "O GUARDIAO DO SINO PARTIDO ESTA NA FLORESTA!"
-						guardian_banner_time = 5.0
+						active_guardians.append(_guardian_title(boss))
+				guardian_banner = "  ·  ".join(active_guardians)
+				guardian_banner_time = 5.0 if not active_guardians.is_empty() else 0.0
 			"join", "state":
 				var p = payload.get("player", {})
 				if p.has("id"):
@@ -2375,7 +2377,7 @@ func _process(delta: float) -> void:
 				dungeon_enemy_name = str(payload.get("dungeon_enemy_name", "Inimigo"))
 				chest_server_clock_offset = float(payload.get("server_time", Time.get_unix_time_from_system())) - Time.get_unix_time_from_system()
 			"guardian_spawned":
-				guardian_banner = str(payload.get("text", "O GUARDIAO DO SINO PARTIDO DESPERTOU!"))
+				guardian_banner = str(payload.get("text", "UM GUARDIÃO DESPERTOU!"))
 				guardian_banner_time = 6.0
 			"skill_cast":
 				var skill_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
@@ -2942,11 +2944,13 @@ func _draw() -> void:
 	# Boss label above scenery and trees, centered without truncation.
 	for monster_id in monsters:
 		var boss: Dictionary = monsters[monster_id]
-		# O Guardião da Tempestade já tem o nome desenhado na rotina do monstro.
-		if str(boss.get("kind", "")) == "guardiao" and bool(boss.get("alive", false)):
-			var boss_pos := Vector2(float(boss.get("x", 0)), float(boss.get("y", 0)))
-			draw_string_outline(ThemeDB.fallback_font, boss_pos + Vector2(-120, -116), "GUARDIAO DO SINO PARTIDO", HORIZONTAL_ALIGNMENT_CENTER, 240, 15, 3, Color("27162d"))
-			draw_string(ThemeDB.fallback_font, boss_pos + Vector2(-120, -116), "GUARDIAO DO SINO PARTIDO", HORIZONTAL_ALIGNMENT_CENTER, 240, 15, Color("f4d7ff"))
+		var kind := str(boss.get("kind", ""))
+		if kind in ["guardiao", "guardiao_tempestade"] and bool(boss.get("alive", false)):
+			var title := _guardian_title(boss)
+			var tint := Color("a1f0ff") if kind == "guardiao_tempestade" else Color("f4d7ff")
+			var label_at := Vector2(float(boss.x), float(boss.y)) + Vector2(-140, -116)
+			draw_string_outline(ThemeDB.fallback_font, label_at, title, HORIZONTAL_ALIGNMENT_CENTER, 280, 15, 3, Color("27162d"))
+			draw_string(ThemeDB.fallback_font, label_at, title, HORIZONTAL_ALIGNMENT_CENTER, 280, 15, tint)
 	# Combat overlay: always above roads, houses, trees, actors and HUD terrain.
 	if players.has(player_id):
 		var hero: Dictionary = players[player_id]
@@ -3230,7 +3234,7 @@ func _draw() -> void:
 			var guardian_stage: String = str(profile.get("guardian_quest", "locked"))
 			var guardian_goal: String = "Fala com Tessa para iniciar."
 			if guardian_stage == "active":
-				guardian_goal = "Guardiao: %d/1 | Selo: %d/1" % [mini(1, int(profile.get("guardian_quest_kills", 0))), mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0)))]
+				guardian_goal = "Guardião da Ruína: %d/1 | Selo: %d/1" % [mini(1, int(profile.get("guardian_quest_kills", 0))), mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0)))]
 			elif guardian_stage == "ready":
 				guardian_goal = "Regressa a Tessa com o Selo."
 			elif guardian_stage == "completed":
@@ -3626,7 +3630,7 @@ func _draw_skill_tree_panel() -> void:
 		var rect: Rect2 = Rect2(295, 206 + i * 57, 365, 49)
 		draw_rect(rect, Color("244c3d") if owned else Color("36463c") if available else Color("29333b"))
 		draw_rect(rect, Color("d6ad6b"), false, 1.0)
-		var class_technique: String = "VIGOR: cura 10% do dano" if cls == "Guerreiro" else "SINTONIA: recupera 8 MP" if cls == "Mago" else "PRECISAO: +20% vs Guardiao"
+		var class_technique: String = "VIGOR: cura 10% do dano" if cls == "Guerreiro" else "SINTONIA: recupera 8 MP" if cls == "Mago" else "PRECISAO: +20% vs Guardião da Ruína"
 		var label_text: String = ["PODER: +5 ATQ", "GUARDA: +5 DEF", class_technique, "MAESTRIA: +7 ATQ", "RESILIENCIA: +7 DEF"][i]
 		var state_text: String = "DESBLOQUEADO" if owned else "CLICA PARA DESBLOQUEAR" if available else "REQUER MAESTRIA NV.%d" % needed
 		draw_string(font, Vector2(rect.position.x + 12, rect.position.y + 20), label_text, HORIZONTAL_ALIGNMENT_LEFT, 335, 15, Color("f4dfb4"))
@@ -4042,6 +4046,10 @@ func _draw_crypt_blade_overlay(pos: Vector2, bob: float) -> void:
 	draw_circle(tip, 3.5, Color("e0faff"))
 	draw_arc(start + Vector2(7.0, -18.0), 18.0, 0.0, TAU, 20, Color(0.35, 0.85, 1.0, 0.3), 1.5)
 
+func _guardian_title(boss: Dictionary) -> String:
+	var fallback := "Guardião do Sino Partido" if boss.get("kind") == "guardiao_tempestade" else "Guardião da Ruína"
+	return str(boss.get("display_name", fallback)).to_upper()
+
 func _set_monsters(data: Array) -> void:
 	monsters.clear()
 	for m in data:
@@ -4102,7 +4110,7 @@ func _draw_monster(m: Dictionary) -> void:
 	var target_rect := Rect2(pos + attack_lunge + Vector2(-visual_width * 0.5, -visual_height + visual_bob), Vector2(visual_width, visual_height))
 	var monster_kind: String = "lobo" if is_wolf else ("guardiao_tempestade" if is_storm_boss else ("sentinela_runica" if is_rune_sentinel else "saqueador"))
 	var drew_new_monster: bool = false
-	# Guardiao do Sino Partido: reutiliza o boss e os eventos de ataque existentes.
+	# Guardião da Ruína mantém o atlas original.
 	if is_guardian and not is_storm_boss:
 		monster_kind = "guardiao_sino_partido"
 	drew_new_monster = _draw_character_atlas(monster_kind, pos + attack_lunge + Vector2(0, 8), facing, is_moving, attack_left, MONSTER_ATTACK_DURATION, visual_width, visual_height)
@@ -4122,8 +4130,6 @@ func _draw_monster(m: Dictionary) -> void:
 	var bar_y := -100.0 if is_guardian else (-79.0 if is_rune_sentinel else -65.0)
 	draw_rect(Rect2(pos + Vector2(-bar_width / 2.0, bar_y), Vector2(bar_width, 6)), Color("4b1c1c"))
 	draw_rect(Rect2(pos + Vector2(-bar_width / 2.0, bar_y), Vector2(bar_width * float(m.get("hp",0)) / maxf(1.0,float(m.get("max_hp",1))), 6)), (Color("4bdcff") if is_storm_boss else Color("b47bda")) if is_guardian else Color("70d47b"))
-	if is_storm_boss:
-		draw_string(ThemeDB.fallback_font, pos + Vector2(-95, bar_y - 10), "GUARDIAO DA TEMPESTADE", HORIZONTAL_ALIGNMENT_CENTER, 190, 13, Color("a1f0ff"))
 	if not is_guardian:
 		draw_string(ThemeDB.fallback_font, pos + Vector2(-60 if is_rune_sentinel else -33, bar_y - 7), "Lobo" if is_wolf else ("Sentinela Runica" if is_rune_sentinel else "Saqueador"), HORIZONTAL_ALIGNMENT_CENTER, 120 if is_rune_sentinel else 66, 12, Color.WHITE)
 
@@ -4199,7 +4205,7 @@ func _draw_crypt_dungeon() -> void:
 	draw_rect(panel, Color("10151e", 0.99))
 	draw_rect(panel, Color("b79b64"), false, 3.0)
 	var font := ThemeDB.fallback_font
-	var rooms := ["Vestibulo dos Ossos", "Galeria das Sentinelas", "Sala do Eco", "Guardiao do Sino"]
+	var rooms := ["Vestibulo dos Ossos", "Galeria das Sentinelas", "Sala do Eco", "Velkran, Guardião da Cripta"]
 	var stage := clampi(dungeon_stage, 0, 3)
 	draw_string(font, Vector2(125, 96), "CRIPTA DO SINO PARTIDO", HORIZONTAL_ALIGNMENT_LEFT, 700, 23, Color("f1d9a4"))
 	draw_string(font, Vector2(125, 124), "Sala %d/4 - %s" % [stage+1, rooms[stage]], HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("c9e4e2"))

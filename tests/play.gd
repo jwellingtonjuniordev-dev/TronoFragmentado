@@ -5,6 +5,7 @@ var entered := false
 var invited := false
 var login := false
 var selected := false
+var validated_names := false
 var phases := {}
 var rooms := {}
 var last_state := ""
@@ -25,11 +26,23 @@ func _process(_delta):
 		game.login_user.text = OS.get_environment("TEST_CLASS")
 		game.login_password.text = "teste-local-123"
 		game._login_submit()
-	if game.login_authorized and not selected:
+	if game.login_authorized and not selected and game.saved_hero_picker.item_count > 1:
 		selected = true
-		game.socket.send_text(JSON.stringify({"type":"select_hero","name":OS.get_environment("TEST_CLASS")}))
+		game.saved_hero_picker.select(1)
+		game.saved_hero_picker.item_selected.emit(1)
 	if game.profile.get("name", "") != OS.get_environment("TEST_CLASS"):
 		return false
+	if not validated_names:
+		var names := {}
+		for boss in game.monsters.values():
+			if boss.kind in ["guardiao", "guardiao_tempestade"]:
+				names[boss.kind] = game._guardian_title(boss)
+		if names != {"guardiao":"GUARDIÃO DA RUÍNA","guardiao_tempestade":"GUARDIÃO DO SINO PARTIDO"}:
+			push_error("Nomes incorretos " + str(names))
+			quit(1)
+			return false
+		validated_names = true
+		print("Guardiões verificados ", names)
 	if OS.has_environment("TEST_BOARD"):
 		game.ledger.show()
 		game._refresh_journal()
