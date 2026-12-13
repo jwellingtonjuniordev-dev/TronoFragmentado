@@ -42,7 +42,7 @@ def update(p, now):
 
 def summary(p):
     stats = p['journey']
-    lines = [f"{p['name']} · {p['combat_class']} · nível {p['level']} · {p['gold']} ouro",
+    lines = completed(p) + [f"{p['name']} · {p['combat_class']} · nível {p['level']} · {p['gold']} ouro",
              f"Poções de vida usadas: {stats.get('heals',0)} · Mana: {stats.get('mana',0)}",
              f"Ouro ganho em contratos: {stats.get('contracts',0)} · Repetições: {stats.get('repeats',0)}",
              'Tempo conectado por objetivo · acumulado desde 1.1.0.8.8']
@@ -51,3 +51,19 @@ def summary(p):
         marker = ' · em curso' if label in p['_tracking'] else ''
         lines.append(f'{label}   {minutes:02d}:{secs:02d}{marker}')
     return '\n'.join(lines)
+
+
+def completed(p):
+    done = [name for key,name in QUESTS.items() if p.get(key)=='completed']
+    for key,label in [('bank_intro_done','Primeiro depósito'),('bank_supply_done','Abastecimento do armazém'),
+                      ('dungeon_claimed','Cripta · Velkran')]:
+        if p.get(key):
+            done.append(label)
+    if p.get('valedouro_marks_step',0)>=4:
+        done.append('Marcas de Valedouro')
+    story = p.get('chronicle',{})
+    done.extend(['Q001 · Tessa','Q002 · A ponte de Halen','Q003 · Juramento de Elira'][:story.get('step',0)])
+    if story.get('commission')=='done':
+        done.append('O último toque' if story.get('faction')=='Vigias do Sino' else 'A ponte de âmbar')
+    done.extend(f'{name} × {count}' for name,count in story.get('completed',{}).items())
+    return [f'Missões concluídas · {len(done)}',*['✓ '+name for name in done],'']

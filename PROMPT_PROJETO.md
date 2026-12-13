@@ -10,9 +10,9 @@ Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou 
 
 ## Referência de trabalho em 13/12/2026
 
-Trabalhe na branch local integracao/mvp-1.1.0.8.8, baseada no commit 80b5b99 da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
+Trabalhe na branch local integracao/mvp-1.1.0.8.9, iniciada em 4d73bd9 (1.1.0.8.8). A base publicada anterior é o commit 80b5b99 da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
 
-Consulte README.md, docs/MVP_1_1_0_8_7.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP permite jogar. Para atualizar e publicar em dois PCs, use clones Git da mesma branch. Dados, contas e backups permanecem locais. Faça backup antes de atualizar e valide em TRONO_DATA_DIR temporário.
+Consulte README.md, docs/MVP_1_1_0_8_9.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP permite jogar. Para atualizar e publicar em dois PCs, use clones Git da mesma branch. Dados, contas e backups permanecem locais. Faça backup antes de atualizar e valide em TRONO_DATA_DIR temporário.
 
 ## Entregas
 
@@ -21,24 +21,36 @@ Consulte README.md, docs/MVP_1_1_0_8_7.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP 
 - Cripta 12 × 7 com quatro salas, três fases, avisos e esquiva. F4 para duplas e K no portal. Progresso entre salas salvo numa transação para ambos. Primeira vitória por herói com 700 XP, 600 de ouro e três fragmentos. Repetições com 60 XP, 80 de ouro e proteção após oito conclusões sem equipamento.
 - Campanha Q001–Q003, Tessa, Halen, Elira, duas facções, reputação, dois trilhos táticos, Alquimia, Lapidação, trocas e contratos. Especializações Paladino, Arcanista e Patrulheiro com golpe na tecla 4.
 
-## MVP 1.1.0.8.8 em teste local
+## Histórico da base 1.1.0.8.8
 
 O usuário aprovou a 1.1.0.8.7 publicada. A 1.1.0.8.8 continua local. Consulte docs/MVP_1_1_0_8_8.md para instalar o pacote incremental sobre uma cópia da base. TESTAR_MVP_1_1_0_8_8.bat e ESCOLHER_GODOT.bat usam um novo diretório de ensaio. Não sincronize a branch nova antes da publicação.
 
 F4 agora oferece Histórico de aventura por herói com tempo conectado por objetivo, poções e receitas de contratos e repetições. Com 20 de reputação, os Vigias do Sino recebem O último toque e a Liga dos Artesãos recebe A ponte de âmbar. Cada missão concede título e 10 de reputação uma vez. O cliente tenta selecionar novamente o herói após queda na sessão aberta, com combate automático desligado.
 
-## Evidências de 13/12/2026
+## Evidências da 1.1.0.8.8 em 13/12/2026
 
 Passaram 39 testes Python da raiz e 3 de navegação do servidor. Cobrem as duas entregas, duplicação, tempo offline, cadastro e progressão, guardiões, backups e Cripta. Na simulação desde o cadastro, as três classes entraram na Cripta no nível 6 com 1.552 de ouro e terminaram a repetição após a especialização com 3.596. O Mago usou três poções na primeira Cripta e as outras classes duas. Relógio virtual, deslocamentos controlados e ataques básicos limitam a comparação. Mantivemos o balanceamento.
 
 Passaram quatro modos Godot 4.7.2 sem interface gráfica no Linux com personagens preparados. F4 chegou a Paladino e abriu o histórico. As três classes venceram individualmente e Guerreiro e Mago venceram em dupla. Após interrupção TCP entre a gravação da sala 1 e a resposta, o Guerreiro retomou a sala 2 em nova conexão.
 
-## Próximas prioridades e propostas
+## Versão de trabalho 1.1.0.8.9 · 13/12/2026
 
-1. Validar o iniciador e a legibilidade do histórico no Windows. Jogar desde o cadastro com cada classe, registrar tempos, mortes, consumo e saldo com equipamento e habilidades. Comparar várias partidas antes de ajustar o Mago ou os preços.
-2. Testar queda física em dupla, expiração da sessão, reinício do servidor e entrega das duas missões em clientes reais. Verificar backups em dois PCs Windows independentes.
-3. Avaliar um segundo capítulo por facção e grupos maiores com testes de recompensa simultânea. Antes de acesso público, revisar TLS, limites de tráfego, métricas e carga.
+Só publicar no GitHub depois de pedir e receber a confirmação do usuário para esta revisão. Não há autorização nesta etapa. Não alterar a versão anterior. Aplique a atualização incremental numa cópia da 1.1.0.8.8 e execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. O ensaio tem pasta própria. Veja docs/MVP_1_1_0_8_9.md.
 
-## Verificação do pacote
+- O mantém os botões manuais e distribui pontos livres por confirmação. Cada cinco pontos dão três ao atributo da classe, um à vitalidade e um à agilidade.
+- F4 → Histórico de aventura mostra as missões concluídas com base nos estados salvos. As contagens de expedições e contratos por tipo começam nesta revisão. A forja usa ícones nas 30 receitas.
+- I → Shift + clique esquerdo solta uma unidade após confirmação. Y recolhe a mais próxima. O chão é público, persistente e tem limite de 250 itens. A transação SQLite preserva ID, nível e encantamento. Remover primeiro o equipamento em uso.
+- F5 abre Mundial, NPC, Grupo e Amigo. Grupo corresponde à dupla. Amigo é mensagem privada pelo nome do herói online. NPC reúne orientações locais e diálogos. F6 junto de Mira (780, 290) cria uma guilda persistente com nome único e fundador.
+- Tessa, Ferreiro, Bento, Mira, Halen e Elira têm tiras de animação individuais em repouso a partir de uma folha comum. Revistos trajes, empunhaduras e aljava. O conjunto completo do Arqueiro usa o atlas integrado. As duas imagens de baú ocupam 52 × 39. O index.html entregue separadamente contém 11 comparações com 22 capturas preparadas no Godot. O chat da galeria é ilustrativo.
 
-Na revisão de código 142d72c, dois clones locais avançaram por fast-forward desde 80b5b99. Cada banco sintético e seu backup conservaram os próprios registros e passaram no integrity_check. O ZIP incremental de 17 arquivos aplicado à base reproduziu todos os arquivos rastreados byte a byte. Falta a validação em computadores físicos.
+## Testes e diagnóstico
+
+A base passou em 42 testes. Antes de implementar, os três casos novos detectaram as funções ausentes. A inferência de tipo da armadura falhou no primeiro import, corrigida com bool explícito. As capturas revelaram margens do baú e o cajado sobre o rosto, ambos corrigidos. O exemplo de histórico foi regenerado com o campo de durações.
+
+Passaram 42 testes Python da raiz e 3 de navegação do servidor com dados descartáveis. Incluem privacidade dos canais em três conexões, nome de guilda duplicado, distância de coleta, preservação do equipamento e progressão nas três classes. Passaram cinco cenários Godot 4.7.2 Linux, praça, campanha, reconexão, Cripta solo e dupla. Praça e campanha repetidas após os últimos ajustes visuais. O Chromium bloqueou a navegação file local no ambiente. O HTML carregado diretamente em memória passou em 390 e 1366 pixels, navegação, zoom e carregamento das 22 imagens.
+
+## Próximas prioridades
+
+1. Rever index.html e solicitar confirmação antes da publicação. Conferir no Windows o iniciador, o chat durante combate, a leitura do histórico longo, a marcha e as combinações de itens fora do conjunto do Sino Partido.
+2. Em dois PCs, validar backups separados, queda física de rede em dupla, expiração da sessão, reinício com itens no chão e coletas concorrentes. Medir partidas reais por classe com habilidades antes de ajustar o equilíbrio.
+3. Propostas futuras incluem convites e cargos de guilda, contatos, bloqueio no chat, novo capítulo por facção e grupos maiores. Antes de acesso público, rever limites, moderação, TLS e carga.

@@ -1,4 +1,6 @@
-# Testes 1.1.0.8.8
+# Testes 1.1.0.8.9
+
+Use TEST_PLAZA=1 python tests/play.py e confira o [roteiro da praça](MVP_1_1_0_8_9.md). As verificações anteriores continuam válidas.
 
 Use a suíte abaixo com banco temporário e servidor local. Execute também TEST_RECONNECT=1 python tests/play.py para interromper a conexão entre a gravação da primeira sala e a resposta do servidor. Confira a [referência de progressão](MVP_1_1_0_8_8.md).
 

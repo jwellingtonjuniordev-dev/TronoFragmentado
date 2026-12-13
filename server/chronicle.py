@@ -107,6 +107,7 @@ def explore(p,key):
     region = state.pop('region')
     del state['cell']
     if key == 'collect':
+        record(state,TRAILS[region][0])
         item = TRAILS[region][2]
         p['inventory'][item] = p['inventory'].get(item,0)+1
         state['rep'] += 5
@@ -179,6 +180,7 @@ def work(p,key):
         inv[goods] = inv.get(goods,0)+1
         return '+1 '+goods
     level,price = contract(state,p['professions'].get(trade,0))
+    record(state,'Contrato de '+trade)
     p['gold'] += price
     return f'Contrato cumprido · +{price} ouro'
 
@@ -218,3 +220,8 @@ def fulfill(p, key):
     state.update(commission='done',rep=state['rep']+10,
                  honor='Voz do Sino' if watch else 'Mestre das Pontes')
     return ('O sino voltou a tocar.' if watch else 'A ponte resistiu à chuva.')+' +10 de reputação.'
+
+
+def record(state,label):
+    totals = state.setdefault('completed',{})
+    totals[label] = totals.get(label,0)+1

@@ -50,7 +50,7 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 	var plate := cut in ["plate", "royal", "stone"]
 	var robe := cut in ["robe", "cloak", "fur_cloak"]
 	var mantle := cut in ["cloak", "fur_cloak", "hood", "royal"]
-	var hem_y := 84 if robe else (76 if mantle else 71)
+	var hem_y := 92 if robe else (76 if mantle else 71)
 	for direction in range(4):
 		var side := direction >= 2
 		var back := direction == 1
@@ -60,7 +60,7 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 			var origin := Vector2i(frame, direction) * cell
 			for y in range(39, hem_y):
 				var sway := float(HEM_SWAY[direction][frame]) * clampf((y - 59.0) / 18.0, 0.0, 1.0)
-				for x in range(27, 70):
+				for x in range(23, 74):
 					var pixel := origin + Vector2i(x, y)
 					var body_pixel := source.get_pixelv(pixel)
 					var u := (x + 0.5 - center - sway) * (1.45 if side else 1.0)
@@ -69,8 +69,10 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 					var width := absf(u)
 					var shoulder := width >= 10.0 and y <= 53
 					var collar := 42.0 + maxf(0.0, 7.0 - width) * (0.75 if front else 0.32)
-					var cut_width := 15.0 if plate or robe else 13.0
-					if y >= 59:
+					var cut_width := 16.0 if plate or robe else 14.0
+					if robe and y >= 62:
+						cut_width += minf(7.0,(y-62)*0.27)
+					elif y >= 59:
 						cut_width += clampf((y - 62.0) * (0.25 if robe else 0.13), -1.0, 4.0)
 					if y <= 54 and (plate or mantle or cut == "scout"):
 						cut_width += 3.0
@@ -87,7 +89,7 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 						continue
 					if y < 62 and body_pixel.a < 0.5:
 						continue
-					if side and y > 51 and y < 63 and u > 5.0:
+					if side and y > 51 and y < 65 and absf(u) < 6.0 and body_pixel.a > 0.5:
 						continue # Braço e mão à frente da peça de perfil.
 					var shade := clampf(body_pixel.get_luminance() * 1.4 + 0.40, 0.45, 1.05) if y < 65 else clampf(0.91 - width * 0.023, 0.55, 0.88)
 					if y >= 63 and (robe or mantle):
@@ -99,7 +101,7 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 						tone = trim
 					elif (robe or mantle) and y >= 47 and y < hem_y - 2 and (absf(width - 6.0) < 0.75 if back else absf(u + (5.0 if side else 3.0)) < 0.75):
 						tone = trim.darkened(0.24)
-					elif y in [59, 60] and not robe:
+					elif y in [59, 60]:
 						tone = Color("44312b") if y == 59 else trim.darkened(0.37)
 					elif plate and shoulder:
 						tone = trim.darkened(0.2) if y in [45, 49, 52] else material.lightened(0.18)

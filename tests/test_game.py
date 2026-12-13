@@ -98,6 +98,65 @@ class Game(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(p['dungeon_active'])
         self.assertTrue(p['dungeon_claimed'])
 
+    async def test_auto_and_log(self):
+        for cls,key in [('Arqueiro','destreza'),('Mago','inteligencia'),('Guerreiro','forca')]:
+            c = await self.connect(cls)
+            p = c.hero
+            p.update(level=3,quest='completed',guardian_quest='ready')
+            await c.send('auto_attributes')
+            await c.send('auto_attributes')
+            self.assertEqual(p['attributes'][key],11)
+            self.assertEqual(game.ensure_attributes(p),0)
+            await c.send('journal',action='history')
+            log = [e['journal'] for e in c.events if 'journal' in e][-1]
+            self.assertIn('✓ Caça aos lobos',log)
+            self.assertNotIn('✓ O Selo das Ruínas',log)
+
+    async def test_ground(self):
+        a,b = await self.connect('Aldor'),await self.connect('Borin')
+        p = a.hero
+        name = 'Espada de ferro'
+        gear = game.new_gear(name,4)
+        gear['enchant'] = 'Furia'
+        game.gear_put(p,gear)
+        p['inventory'][name] = 1
+        await a.send('drop',item=name,gear_id='invalid')
+        self.assertIn(gear,p['gear_bag'])
+        await a.send('drop',item=name,gear_id=gear['id'])
+        self.assertNotIn(gear,p['gear_bag'])
+        b.hero.update(x=1500,y=1200)
+        await b.send('pickup')
+        self.assertNotIn(gear,b.hero['gear_bag'])
+        b.hero.update(x=p['x'],y=p['y'])
+        await b.send('pickup')
+        await a.send('pickup')
+        self.assertEqual(game.load_character('Borin')['gear_bag'].count(gear),1)
+        self.assertNotIn(gear,game.load_character('Aldor')['gear_bag'])
+        p['inventory']['Pele de lobo']=2
+        await a.send('drop',item='Pele de lobo')
+        self.assertEqual(p['inventory']['Pele de lobo'],1)
+        await a.send('pickup')
+        self.assertEqual(p['inventory']['Pele de lobo'],2)
+
+    async def test_channels_and_guild(self):
+        a,b,c = [await self.connect(n) for n in ('Aldor','Borin','Corin')]
+        await a.send('guild',name='Aurora')
+        self.assertFalse(a.hero.get('guild'))
+        for user in (a,b):
+            user.hero.update(x=780,y=290)
+            await user.send('guild',name='Aurora' if user is a else 'aurora')
+        self.assertEqual(game.load_character('Aldor')['guild'],'Aurora')
+        self.assertFalse(b.hero.get('guild'))
+        a.hero['partner'],b.hero['partner']=b.id,a.id
+        for channel in ('Mundial','Grupo','Amigo','NPC'):
+            a.hero.pop('_chat_at',None)
+            await a.send('chat',channel=channel,text='Olá',target='Borin')
+            def received(client):
+                return any(e.get('type')=='chat' and e['channel']==channel for e in client.events)
+            self.assertTrue(received(a))
+            self.assertEqual(received(b),channel!='NPC')
+            self.assertEqual(received(c),channel=='Mundial')
+
     async def test_rewards(self):
         c = await self.connect('Aldor')
         p = c.hero
@@ -622,6 +681,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(saved['crypt_repeat_clears'],1)
                 self.assertEqual(saved['chronicle']['paths'],[cls])
                 self.assertEqual(saved['journey']['contracts'],130)
+                self.assertEqual(saved['chronicle']['completed'],{'Vale das Brumas':1,'Serra do Eco':1,'Contrato de Alquimia':1,'Contrato de Lapidação':1})
                 self.assertEqual(saved['journey']['repeats'],80)
                 self.assertEqual(saved['journey']['heals'],report['cripta'][2]+report['repeticao'][2])
                 print('Campanha',cls,report)

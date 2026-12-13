@@ -2,11 +2,11 @@
 
 **MMORPG de fantasia medieval em desenvolvimento**, com um mundo original marcado por reinos fragmentados, alianças instáveis, ruínas ancestrais e a ameaça da Fenda. O projeto combina exploração, combate em tempo real, progressão de personagens, profissões, crafting, missões e batalhas contra chefes, numa apresentação 2.5D de pixel art detalhado inspirada na legibilidade dos RPGs clássicos.
 
-> Estado: protótipo jogável **MVP 1.1.0.8.8** na branch `integracao/mvp-1.1.0.8.8`; não é um MMORPG completo nem um lançamento de produção.
+> Estado: protótipo jogável **MVP 1.1.0.8.9** na branch `integracao/mvp-1.1.0.8.9`; não é um MMORPG completo nem um lançamento de produção.
 
 ## Trabalhar em dois PCs
 
-Comece pelo [guia de instalação e jogo](docs/MVP_1_1_0_8_8.md). Para sincronização, consulte o [fluxo de publicação](docs/FLUXO_PUBLICACAO_MVP.md).
+Comece pelo [guia de instalação e jogo](docs/MVP_1_1_0_8_9.md). Para sincronização, consulte o [fluxo de publicação](docs/FLUXO_PUBLICACAO_MVP.md).
 
 ## Tecnologias
 
@@ -27,7 +27,7 @@ Comece pelo [guia de instalação e jogo](docs/MVP_1_1_0_8_8.md). Para sincroniz
 ## Executar localmente
 
 1. Instala **Python 3.12** e **Godot 4.7**.
-2. Execute `TESTAR_MVP_1_1_0_8_8.bat` na pasta extraída para usar dados separados. Se o Godot não for localizado, execute `ESCOLHER_GODOT.bat` e selecione o executável extraído. O servidor local exige autenticação.
+2. Execute `TESTAR_MVP_1_1_0_8_9.bat` na pasta extraída para usar dados separados. Se o Godot não for localizado, execute `ESCOLHER_GODOT.bat` e selecione o executável extraído. O servidor local exige autenticação.
 3. Entre com a sua conta ou marque Criar conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
 4. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões.
 

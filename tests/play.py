@@ -19,7 +19,10 @@ with tempfile.TemporaryDirectory() as tmp:
     import main, account_security
     main.LEGACY_DB_PATH = Path(tmp)/'absent'
     main.init_db()
+    plaza = bool(os.getenv('TEST_PLAZA'))
     def fixture(name):
+        if plaza:
+            return dict(name=name,level=5,inventory={'Pele de lobo':1})
         if os.getenv('TEST_BOARD'):
             return dict(name=name, dungeon_claimed=True, dungeon_stage=4, gold=200,
                         chronicle=dict(step=3,rep=15,faction='Vigias do Sino'))
@@ -31,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
     async def spawn(pid):
         hero = main.players[pid]
         if hero['name'] and not hero.get('spawned'):
-            hero.update(x=1380,y=1040,spawned=True)
+            hero.update(x=780 if plaza else 1380,y=290 if plaza else 1040,spawned=True)
         if reconnect and not cut and hero.get('dungeon_stage') == 1:
             # Drop the transport after the SQLite commit, before the next profile.
             cut.append(pid)
@@ -54,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(cmd+['--import'],check=True,stdout=subprocess.DEVNULL)
     runs = []
     classes = ['Guerreiro','Mago'] if os.getenv('TEST_DUO') else ['Guerreiro','Mago','Arqueiro']
-    if os.getenv('TEST_BOARD') or reconnect:
+    if os.getenv('TEST_BOARD') or reconnect or plaza:
         classes = ['Guerreiro']
     for cls in classes:
         owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")

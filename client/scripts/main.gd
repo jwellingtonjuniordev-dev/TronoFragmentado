@@ -153,12 +153,11 @@ func _draw_forest() -> void:
 	for chest_id in CHEST_LOCATIONS:
 		var chest_pos: Vector2 = CHEST_LOCATIONS[chest_id]
 		# Baú fechado enquanto disponível; aberto durante o tempo de reposição.
-		var chest_texture: Texture2D = forest_chest_open if _chest_seconds_remaining(chest_id) > 0 else forest_chest
-		draw_texture_rect(chest_texture, Rect2(chest_pos + Vector2(-45, -40), Vector2(90, 75)), false)
-		if _chest_seconds_remaining(chest_id) > 0:
-			draw_rect(Rect2(chest_pos + Vector2(-22, -26), Vector2(45, 13)), Color("3d3229"))
-			draw_line(chest_pos + Vector2(-22, -26), chest_pos + Vector2(23, -26), Color("e3c88b"), 3.0)
-		else:
+		var opened := _chest_seconds_remaining(chest_id)>0
+		var chest_texture := forest_chest_open if opened else forest_chest
+		var source := Rect2(9,3,72,72) if opened else Rect2(287,322,800,589)
+		draw_texture_rect_region(chest_texture,Rect2(chest_pos+Vector2(-26,-20),Vector2(52,39)),source)
+		if not opened:
 			draw_arc(chest_pos, 54.0, 0.0, TAU, 32, Color("f5d077", 0.65), 1.5)
 
 const OBSTACLES = [Rect2(115, 100, 155, 115), Rect2(620, 110, 190, 135), Rect2(100, 410, 180, 135), Rect2(685, 420, 170, 120), Rect2(1110, 115, 155, 115), Rect2(1450, 125, 190, 135), Rect2(1100, 440, 180, 135), Rect2(1500, 430, 170, 120), Rect2(120, 825, 155, 115), Rect2(640, 825, 190, 135), Rect2(120, 1070, 180, 135), Rect2(685, 1070, 170, 120)]
@@ -1005,6 +1004,8 @@ func _nav_direction(delta: float) -> Vector2:
 const SPRITE_W := 96
 const SPRITE_H := 112
 var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
+const ARCHER_SUIT := preload("res://assets/visual110/hero_archer.png")
+const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior.png")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
 var district_terrain: Array[Texture2D] = [
 	preload("res://assets/visual110/terrain_0.png"),
@@ -1215,7 +1216,12 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
-	if ledger.visible:
+	if plaza.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F5,KEY_F6]:
+			plaza.hide()
+			get_viewport().set_input_as_handled()
+		return
+	if ledger.visible or confirm_action.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		steady_warnings = not steady_warnings
@@ -1235,6 +1241,22 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey:
 			get_viewport().set_input_as_handled()
 		return
+	if not name_input.visible and not saved_hero_picker.visible and not inventory_search_active and not sell_confirm_open and profile.get("name","") != "":
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_F5 or (event.keycode == KEY_F6 and not dungeon_active):
+				_open_chat(event.keycode == KEY_F6)
+				get_viewport().set_input_as_handled()
+				return
+			if event.keycode == KEY_Y and not dungeon_active:
+				_plaza_send({"type":"pickup"})
+				get_viewport().set_input_as_handled()
+				return
+		if show_inventory and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.shift_pressed:
+			for target in inventory_click_targets:
+				if target.rect.has_point(event.position) and not str(target.action).begins_with("unequip"):
+					_confirm_packet({"type":"drop","item":target.item,"gear_id":target.get("gear_id","")},"Soltar 1 × "+str(target.item)+" no chão?\nQualquer jogador próximo poderá recolher.")
+					get_viewport().set_input_as_handled()
+					return
 	# A caixa LineEdit consome eventos de teclado; tratar ESC antes da GUI.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible):
 		_cancel_hero_creation()
@@ -1256,6 +1278,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if show_attributes and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var point: Vector2 = event.position
+		if Rect2(280,463,399,40).has_point(point) and int(profile.get("attribute_points",0)) > 0:
+			_confirm_packet({"type":"auto_attributes"},"Usar os pontos disponíveis? A cada cinco pontos,\n3 vão para o atributo da classe, 1 para vitalidade e 1 para agilidade.")
+			get_viewport().set_input_as_handled()
+			return
 		for i in range(5):
 			if Rect2(640, 167 + i * 58, 38, 32).has_point(point):
 				if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -2049,12 +2075,18 @@ var trail_map := GridContainer.new()
 var last_board := []
 
 func _build_journal() -> void:
-	ledger.position = Vector2(225, 75)
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color("13272df9")
+	skin.border_color = Color("bd965a")
+	skin.set_border_width_all(1)
+	skin.set_content_margin_all(9)
+	ledger.add_theme_stylebox_override("panel",skin)
+	ledger.position = Vector2(225, 65)
 	ledger.size = Vector2(510, 470)
 	add_child(ledger)
 	var scroll := ScrollContainer.new()
 	ledger.add_child(scroll)
-	chapters.custom_minimum_size.x = 484
+	chapters.custom_minimum_size.x = 476
 	scroll.add_child(chapters)
 	chapter_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chapters.add_child(chapter_text)
@@ -2096,7 +2128,31 @@ func _refresh_journal() -> void:
 func _journal_action(key: String) -> void:
 	socket.send_text(JSON.stringify({"type":"journal", "action":key}))
 
+var plaza := preload("res://scripts/plaza.gd").new()
+var confirm_action := ConfirmationDialog.new()
+var pending_action := {}
+var ground_items := []
+
+func _open_chat(register := false) -> void:
+	plaza.open(register,str(profile.get("guild","")))
+
+func _plaza_send(packet: Dictionary) -> void:
+	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		socket.send_text(JSON.stringify(packet))
+
+func _confirm_packet(packet: Dictionary, description: String) -> void:
+	pending_action = packet
+	confirm_action.dialog_text = description
+	confirm_action.popup_centered()
+
 func _ready() -> void:
+	add_child(plaza)
+	plaza.submit.connect(_plaza_send)
+	add_child(confirm_action)
+	confirm_action.title = "Confirmar ação"
+	confirm_action.ok_button_text = "Confirmar"
+	confirm_action.cancel_button_text = "Cancelar"
+	confirm_action.confirmed.connect(func(): _plaza_send(pending_action))
 	_build_journal()
 
 	_load_visual_preferences()
@@ -2248,6 +2304,10 @@ func _process(delta: float) -> void:
 		if str(payload.get("type", "")).begins_with("auth_"):
 			print("[TRONO AUTH] evento=", payload.get("type", ""))
 		match payload.get("type", ""):
+			"ground":
+				ground_items = payload.get("items",[])
+			"chat":
+				plaza.receive(payload.channel,payload.sender,payload.text)
 			"auth_required":
 				login_required = true
 				_login_show()
@@ -2298,6 +2358,7 @@ func _process(delta: float) -> void:
 							break
 					reconnect_hero = ""
 			"hero_selected":
+				plaza.clear_session()
 				# O servidor confirmou que os dados do personagem foram carregados.
 				remembered_hero = str(payload.get("name", ""))
 				saved_hero_picker.hide()
@@ -2513,6 +2574,7 @@ func _process(delta: float) -> void:
 				dialog_speaker = str(payload.get("name", ""))
 				dialog_text = str(payload.get("text", ""))
 				npc_message = dialog_speaker + ": " + dialog_text
+				plaza.receive("NPC",dialog_speaker,dialog_text)
 				show_dialog = true
 	if logout_pending:
 		logout_wait_seconds += delta
@@ -2540,11 +2602,16 @@ func _process(delta: float) -> void:
 		login_reconnect_wait = 0.0
 	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		ledger.hide()
+		plaza.hide()
+		confirm_action.hide()
 		if login_panel != null and not login_panel.get_parent().visible:
 			login_feedback.text = "Ligacao interrompida. A tentar recuperar sessao..."
 			_login_show()
 		return
 	if login_panel != null and login_panel.get_parent().visible:
+		return
+	if plaza.visible or confirm_action.visible:
+		queue_redraw()
 		return
 	if _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
 		ledger.visible = not ledger.visible
@@ -2922,6 +2989,8 @@ func _draw() -> void:
 		var m: Dictionary = monsters[id]
 		if bool(m.get("alive", false)):
 			drawables.append({"kind":"monster", "y":float(m.get("y", 0)), "data":m})
+	for resident in [["Halen",Vector2(980,320)," · F4"],["Elira",Vector2(490,730)," · F4"],["Mira",Vector2(780,290)," · F6 Guildas"]]:
+		drawables.append({"kind":"resident","y":resident[1].y,"data":resident})
 	drawables.append({"kind":"tessa", "y":TESSA.y})
 	drawables.append({"kind":"ferreiro", "y":BLACKSMITH.y})
 	drawables.append({"kind":"armazem", "y":BANK_KEEPER.y})
@@ -2944,8 +3013,10 @@ func _draw() -> void:
 				_draw_fence(entry["rect"])
 			"monster":
 				_draw_monster(entry["data"])
+			"resident":
+				_draw_resident(entry.data[0],entry.data[1],entry.data[2])
 			"tessa":
-				_draw_character(TESSA, "down", false, "Tessa", true)
+				_draw_resident("Tessa",TESSA," · E")
 			"ferreiro":
 				_draw_blacksmith()
 			"armazem":
@@ -2955,11 +3026,14 @@ func _draw() -> void:
 				var pos := Vector2(float(p.get("x",0)), float(p.get("y",0)))
 				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false, p)
 	_draw_region_signs()
-	for npc in [["Halen",Vector2(980,320)],["Elira",Vector2(490,730)]]:
-		var loc: Vector2 = npc[1]
-		draw_circle(loc, 14, Color("487170"))
-		draw_circle(loc + Vector2(0,-14), 9, Color("edbd8e"))
-		draw_string(ThemeDB.fallback_font,loc+Vector2(-36,-29),str(npc[0])+" · F4",0,-1,15,Color.WHITE)
+	for drop in ground_items:
+		var at := Vector2(drop.x,drop.y)
+		var icon: Texture2D = official_item_icons.get(drop.item,visual_icons.get(drop.item))
+		draw_circle(at,15,Color("322b21"))
+		draw_arc(at,15,0,TAU,24,Color("f6ce77"),1.5)
+		if icon:
+			draw_texture_rect(icon,Rect2(at-Vector2(13,13),Vector2(26,26)),false)
+		draw_string(ThemeDB.fallback_font,at+Vector2(-95,29),"[Y] "+str(drop.item),HORIZONTAL_ALIGNMENT_CENTER,190,12,Color("fff3bf"))
 	_draw_gather_markers()
 	_draw_night_lighting()
 	# Boss label above scenery and trees, centered without truncation.
@@ -3063,8 +3137,10 @@ func _draw() -> void:
 				var rr := Rect2(30, 130 + index * 72, 404, 64)
 				draw_rect(rr, Color("304b49"))
 				draw_rect(rr, Color("b89b62"), false, 1.0)
-				_draw_panel_text(rr.position + Vector2(9, 21), str(recipe["name"]) + " - %d%% sucesso" % int(recipe["chance"]), Color("f7dc9b"), 13)
-				_draw_panel_text(rr.position + Vector2(9, 45), str(recipe["cost"]), Color("ffffff"), 12)
+				draw_rect(Rect2(rr.position+Vector2(6,7),Vector2(50,50)),Color("192e34"))
+				draw_texture_rect(official_item_icons[recipe.name],Rect2(rr.position+Vector2(9,10),Vector2(44,44)),false)
+				_draw_panel_text(rr.position+Vector2(63,20),str(recipe.name)+"  ·  %d%%" % int(recipe.chance),Color("f7dc9b"),13)
+				draw_multiline_string(ThemeDB.fallback_font,rr.position+Vector2(63,38),str(recipe.cost),HORIZONTAL_ALIGNMENT_LEFT,335,11,2,Color.WHITE)
 				crafting_click_targets.append({"rect":rr, "recipe":recipe["id"]})
 			_draw_panel_text(Vector2(32, 508), "Forja %d/%d | Roda / Setas para mais receitas" % [smith_recipe_page + 1, int(ceili(float(SMITH_RECIPES.size()) / 5.0))], Color("e5bda1"), 11)
 		else:
@@ -3178,7 +3254,7 @@ func _draw() -> void:
 		else:
 			set_status += "  2 pecas: +8 DEF | 3: +12 ATQ"
 		_draw_panel_text(Vector2(511, 462), set_status, Color("90caff") if set_count >= 2 else Color("b8c6ca"), 11, 420.0)
-		_draw_panel_text(Vector2(511, 478), "Mochila %d/%d | Equipamentos por unidade" % [inventory_page + 1, maxi(1, int(ceili(float(inventory_entries.size()) / 8.0)))], Color("f3ce80"), 12)
+		_draw_panel_text(Vector2(511, 478), "Mochila %d/%d  ·  Shift + clique para soltar no chão" % [inventory_page + 1, maxi(1, int(ceili(float(inventory_entries.size()) / 8.0)))], Color("f3ce80"), 12)
 		_draw_panel_text(Vector2(511, 500), "Esquerdo: usar/equipar | Direito: vender | Roda / Setas: paginas | Abas acima", Color("b5d8bd"), 12)
 	if hover_item != "" and (show_inventory or show_shop):
 		if hover_gear_id != "" and show_inventory:
@@ -3677,7 +3753,10 @@ func _draw_attributes_panel() -> void:
 		draw_string(font, Vector2(292, y + 37), descriptions[i], HORIZONTAL_ALIGNMENT_LEFT, 320, 11, Color("abc7c7"))
 		draw_rect(Rect2(640, y, 38, 32), Color("426c58") if remaining > 0 else Color("3b454b"))
 		draw_string(font, Vector2(650, y + 23), "+", HORIZONTAL_ALIGNMENT_LEFT, 25, 22, Color.WHITE)
-	draw_string(font, Vector2(284, 501), "O / ESC: fechar | + distribui 1 ponto.", HORIZONTAL_ALIGNMENT_LEFT, 395, 12, Color("e5d6ba"))
+	draw_rect(Rect2(280,463,399,40),Color("376453") if remaining else Color("37474c"))
+	var main_stat: String = {"Mago":"Inteligência","Guerreiro":"Força","Arqueiro":"Destreza"}.get(profile.get("combat_class",""),"Classe")
+	draw_string(font,Vector2(280,488),"Auto distribuir  ·  "+main_stat+" / Vitalidade / Agilidade",HORIZONTAL_ALIGNMENT_CENTER,399,14,Color("ffe2a2"))
+	draw_string(font,Vector2(280,518),"+  Manual     ·     O / Esc  Fechar",HORIZONTAL_ALIGNMENT_CENTER,399,11,Color.WHITE)
 
 func _draw_classes_panel() -> void:
 	var font: Font = ThemeDB.fallback_font
@@ -3701,7 +3780,7 @@ func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(0, 0, 960, 45), Color("172329", 0.96))
 	draw_line(Vector2(0, 44), Vector2(960, 44), Color("c69a5c"), 2)
-	draw_string(font, Vector2(16, 29), "CRONICAS DO TRONO FRAGMENTADO   |   VALEDOURO   |   F4 CAMPANHA", HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
+	draw_string(font, Vector2(16, 29), "TRONO FRAGMENTADO    /    F4 Campanha    F5 Chat%s    F6 Guilda    Y Recolher" % (" •" if not plaza.unread.is_empty() else ""), HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
 	# Painel fixo: indicadores, atalhos e mensagens ocupam linhas independentes.
 	# O mundo continua clicavel apenas acima de y=538; nao alterar limites de input.
 	draw_rect(Rect2(0, 538, 960, 102), Color("172329", 0.98))
@@ -3755,28 +3834,23 @@ func _draw_sprite(texture: Texture2D, pos: Vector2, direction: int, walking: boo
 	if hurt_alpha > 0.0:
 		draw_rect(Rect2(pos + Vector2(-25, -62), Vector2(50, 56)), Color(1.0, 0.28, 0.18, 0.18 * hurt_alpha))
 
+var residents := preload("res://scripts/townsfolk.gd").sheets()
+
+func _draw_resident(person: String, feet: Vector2, hint := "") -> void:
+	var tick := fposmod(animation_time + float(person.hash()%100)*0.041,4.2)
+	var frame := mini(3,int(tick*22.0)+1) if tick<0.13 else 0
+	draw_ellipse_shadow(feet,15)
+	draw_texture_rect_region(residents[person],Rect2(feet-Vector2(36,69),Vector2(72,72)),Rect2(frame*96,0,96,96))
+	var text := person+hint
+	var width := ThemeDB.fallback_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+14
+	draw_rect(Rect2(feet-Vector2(width/2,90),Vector2(width,19)),Color("15252ce0"))
+	draw_string(ThemeDB.fallback_font,feet-Vector2(width/2,76),text,HORIZONTAL_ALIGNMENT_CENTER,width,13,Color("ffe1a0"))
+
 func _draw_bank_keeper() -> void:
-	var pos: Vector2 = BANK_KEEPER
-	draw_ellipse_shadow(pos, 13.0)
-	# The dedicated NPC sprite is a complete character; no geometric
-	# armor rectangles are drawn over the face or torso.
-	_draw_visual_actor(visual_npc_ferreiro_detail, pos, 54.0, 70.0)
-	draw_circle(pos + Vector2(0, -77), 10.0, Color("284d68", 0.90))
-	draw_string(ThemeDB.fallback_font, pos + Vector2(-5, -72), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6d585"))
+	_draw_resident("Bento",BANK_KEEPER," · B")
 
 func _draw_blacksmith() -> void:
-	var pos := BLACKSMITH
-	draw_ellipse_shadow(pos, 13.0)
-	_draw_visual_actor(visual_npc_ferreiro_detail, pos, 59.0, 75.0)
-	# Avental de couro e martelo para distinguir o ferreiro de Tessa.
-	draw_colored_polygon(PackedVector2Array([
-		pos + Vector2(-12, -37), pos + Vector2(12, -37),
-		pos + Vector2(16, -11), pos + Vector2(-16, -11)
-	]), Color("785039"))
-	draw_line(pos + Vector2(23, -26), pos + Vector2(23, -51), Color("9b6b43"), 4.0)
-	draw_rect(Rect2(pos + Vector2(12, -54), Vector2(23, 9)), Color("abb4b8"))
-	draw_string(ThemeDB.fallback_font, pos + Vector2(-55, -76), "Ferreiro", HORIZONTAL_ALIGNMENT_CENTER, 110, 13, Color("ffe0a4"))
-
+	_draw_resident("Ferreiro",BLACKSMITH," · E")
 
 # Ataques basicos: efeitos apenas visuais; dano e alcance continuam no servidor.
 # Ataques básicos orientados ao alvo, sem alterar dano ou colisão no servidor.
@@ -3955,24 +4029,45 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	offhand -= forward * stride
 	var equipment: Dictionary = appearance.get("equipment", {})
 	var gear: Dictionary = appearance.get("gear_equipped", {})
+	var bow := str(equipment.get("weapon","")).begins_with("Arco")
+	var staff := str(equipment.get("weapon","")).begins_with("Cajado")
+	var quiver := str(equipment.get("offhand","")).begins_with("Aljava")
+	var plate: bool = equipment.get("armor") == "Armadura do Sino Partido"
+	# The full ranger suit has the belt, quiver strap and bow baked into each pose.
+	if bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
+		draw_texture_rect_region(ARCHER_SUIT,target,source)
+		return
+	if plate:
+		weapon_hand = [Vector2(31,60),Vector2(65,60),Vector2(37,60),Vector2(59,60)][direction]
+		weapon_hand += forward*(stride+8*swing)
+		offhand = [Vector2(65,61),Vector2(31,61),Vector2(36,60),Vector2(60,60)][direction]
+	if bow or staff:
+		weapon_hand = [Vector2(30,61),Vector2(66,61),Vector2(29,60),Vector2(67,60)][direction]
+		weapon_hand += forward*stride + Vector2(0,-4*swing)
+		if staff:
+			weapon_hand.x += -3 if direction in [0,2] else 3
+	if quiver:
+		offhand = [Vector2(61,41),Vector2(50,49),Vector2(62,48),Vector2(34,48)][direction]
+	elif combat_class == "Mago":
+		offhand = [Vector2(67,54),Vector2(29,54),Vector2(32,56),Vector2(64,56)][direction]
 	var mirror_weapon := direction in [0, 2]
 	var tilt := -0.25 + 1.65 * swing
 	if combat_class == "Arqueiro":
-		tilt = -0.12
+		tilt = 0.18
 	elif combat_class == "Mago":
-		tilt = -0.18 + 0.38 * swing
+		tilt = 0.08 + 0.18 * swing
 	var angle := tilt * (-1.0 if mirror_weapon else 1.0)
 	var weapon_scale := Vector2(-scale_to_cell.x, scale_to_cell.y) if mirror_weapon else scale_to_cell
 	var weapon_pos := target.position + weapon_hand * scale_to_cell
 	var offhand_pos := target.position + offhand * scale_to_cell
-	if direction in [1, 3]:
+	if direction == 1 and not staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
-	if direction in [1, 2]:
+	if (quiver and direction != 1) or (not quiver and direction in [1,2]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
-	draw_texture_rect_region(hero_unarmed_sprite, target, source)
+	draw_texture_rect_region(WARRIOR_SUIT if plate else hero_unarmed_sprite, target, source)
 	var armor_name: Variant = equipment.get("armor")
 	var worn: Texture2D
-	if armor_name is String and armor_name != "":
+	if not plate and armor_name is String and armor_name != "":
 		worn = _worn_armor_atlas(armor_name, combat_class)
 	if worn != null:
 		draw_texture_rect_region(worn, target, source)
@@ -3986,9 +4081,9 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 			if sheen.a > 0.0:
 				sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
 				draw_texture_rect_region(worn, target, source, sheen)
-	if direction in [0, 2]:
+	if direction != 1 or staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
-	if direction in [0, 3]:
+	if (quiver and direction == 1) or (not quiver and direction in [0,3]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
 
 func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anchor: Vector2,
@@ -4004,7 +4099,15 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 		texture = official_item_icons[fallback]
 	var bounds := Rect2(-8, -35, 44, 44)
 	if slot == "offhand":
-		bounds = Rect2(-19, -20, 38, 38)
+		bounds = Rect2(-17,-18,34,34)
+	if item.begins_with("Aljava"):
+		bounds = Rect2(-16,-23,32,46)
+	elif item.begins_with("Arco"):
+		bounds = Rect2(-10,-32,40,64)
+	elif item.begins_with("Cajado"):
+		bounds = Rect2(-17,-44,49,62)
+	elif item.begins_with("Orbe"):
+		bounds = Rect2(-12,-12,24,24)
 	draw_set_transform(anchor + canvas_offset, angle, item_scale)
 	var entry: Dictionary = gear.get(slot, {})
 	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""

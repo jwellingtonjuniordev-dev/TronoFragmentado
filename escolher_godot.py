@@ -21,7 +21,7 @@ def escolher():
 
 
 def iniciar(pasta, caminho):
-    bat = pasta / 'TESTAR_MVP_1_1_0_8_8.bat'
+    bat = pasta / 'TESTAR_MVP_1_1_0_8_9.bat'
     if not bat.is_file():
         raise ValueError('Extraia os dois arquivos da correcao ao lado de ' + bat.name)
     if not caminho:

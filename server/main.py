@@ -4,6 +4,8 @@ import logging
 import party
 import chronicle
 import journey
+import plaza
+import sys
 import copy
 import json
 import math
@@ -436,18 +438,27 @@ def init_db():
     prepare_storage()
     with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS characters (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
+        plaza.init(db)
     init_accounts(DB_PATH)
 
 
-SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey')
+SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey','guild')
+
+def character_row(p):
+    sync_level_mana(p)
+    sync_attribute_vitality(p)
+    journey.update(p,time.monotonic())
+    return p['name'],json.dumps({k:p[k] for k in SAVE_FIELDS})
+
+
+def write_character(db,p):
+    name, data = character_row(p)
+    if db.execute('UPDATE characters SET data=? WHERE name=?',(data,name)).rowcount != 1:
+        raise RuntimeError('Personagem ausente durante a transação.')
+
 
 def save_party(members):
-    rows = []
-    for p in members:
-        sync_level_mana(p)
-        sync_attribute_vitality(p)
-        journey.update(p,time.monotonic())
-        rows.append((p['name'],json.dumps({k:p[k] for k in SAVE_FIELDS})))
+    rows = [character_row(p) for p in members]
     with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.executemany('INSERT INTO characters(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data',rows)
 
@@ -887,7 +898,7 @@ async def status(pid):
         ally = dict(name=mate['name'],hp=mate['hp'],pos=mate.get('dungeon_pos')) if mate else {}
         await send(pid, {'type': 'profile', 'advanced':chronicle.mastery(p)[0],
                          'special_cd':max(0,p.get('strike_at',0)-time.monotonic()),
-                         'board':[] if p.get('history_open') else chronicle.board(p), 'ally':ally, 'journal': text, 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
+                         'board':[] if p.get('history_open') else chronicle.board(p), 'ally':ally, 'journal': text, 'guild':p['guild'], 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
                          'valedouro_marks': valedouro_marks_profile(p),
@@ -1298,7 +1309,7 @@ async def lifespan(_app):
     with suppress(asyncio.CancelledError):
         await task
 
-VERSION = '1.1.0.8.8'
+VERSION = '1.1.0.8.9'
 app = FastAPI(title='Cronicas do Trono Fragmentado', version=VERSION, lifespan=lifespan)
 
 @app.get('/health')
@@ -1322,6 +1333,7 @@ async def socket(ws: WebSocket):
             break
     p['chronicle'] = {}
     p['journey'] = {}
+    p['guild'] = ''
     fresh_hero_template = copy.deepcopy(p)
     joined = False
     async def enter_world():
@@ -1389,7 +1401,7 @@ async def socket(ws: WebSocket):
             if require_auth and account_id is None:
                 await ws.send_json({'type':'auth_required', 'text':'Autenticacao necessaria.'})
                 continue
-            if p.get('dungeon_active') and kind != 'dungeon_action':
+            if p.get('dungeon_active') and kind not in ('dungeon_action','chat'):
                 continue
             if kind == 'list_heroes':
                 await send(pid, {'type': 'hero_list', 'heroes': [h for h in list_saved_heroes() if not require_auth or owns_character(DB_PATH, account_id, h['name'])]})
@@ -1475,11 +1487,27 @@ async def socket(ws: WebSocket):
                     claim_new_character(DB_PATH, account_id, name)
                 save_character(p)
                 await send(pid,{'type':'notice','text':f'Heroi {name} carregado e guardado.'})
+                await send(pid,plaza.ground(DB_PATH))
                 await send(pid, {'type':'hero_selected','name':p['name']})
                 await status(pid)
                 await broadcast({'type':'state','player':public_player(p)})
                 continue
             if not p['name']:
+                continue
+            if kind == 'chat':
+                await plaza.chat(sys.modules[__name__],p,msg)
+                continue
+            if kind in ('guild','drop','pickup'):
+                result = plaza.transact(sys.modules[__name__],p,msg)
+                if kind != 'guild':
+                    await broadcast(plaza.ground(DB_PATH))
+                await send(pid,dict(type='notice',text=result))
+                await status(pid)
+                continue
+            if kind == 'auto_attributes':
+                plaza.allocate(p,ensure_attributes(p))
+                save_character(p)
+                await status(pid)
                 continue
             if kind == 'journal' and not p.get('dungeon_active'):
                 key = str(msg.get('action',''))
