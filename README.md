@@ -2,11 +2,11 @@
 
 **MMORPG de fantasia medieval em desenvolvimento**, com um mundo original marcado por reinos fragmentados, alianças instáveis, ruínas ancestrais e a ameaça da Fenda. O projeto combina exploração, combate em tempo real, progressão de personagens, profissões, crafting, missões e batalhas contra chefes, numa apresentação 2.5D de pixel art detalhado inspirada na legibilidade dos RPGs clássicos.
 
-> Estado: protótipo jogável **MVP 1.1.0.8.6** na branch de desenvolvimento; não é um MMORPG completo nem um lançamento de produção.
+> Estado: protótipo jogável **MVP 1.1.0.8.7** em integração local; não é um MMORPG completo nem um lançamento de produção.
 
 ## Trabalhar em dois PCs
 
-Segue o [guia de atualização, arranque e publicação](docs/MVP_1_1_0_8_6.md).
+Comece pelo [guia de instalação e jogo](docs/MVP_1_1_0_8_7.md). Para sincronização, consulte o [fluxo de publicação](docs/FLUXO_PUBLICACAO_MVP.md).
 
 ## Tecnologias
 
@@ -22,13 +22,13 @@ Segue o [guia de atualização, arranque e publicação](docs/MVP_1_1_0_8_6.md).
 - Lobos, saqueadores e Guardiões da Tempestade e do Sino Partido, além de Velkran na cripta, com fases, resistências e ataques telegrafados.
 - Missões com Tessa, exploração, baús, loot, experiência e progressão persistente.
 - Inventário, equipamento, forja, encantamentos, recolha de recursos e profissões.
-- **MVP 1.0.1:** início da linha narrativa da *Cripta do Sino Partido*, com investigação, caça e recompensa persistente.
+- F4 para duplas, campanha, facções, expedições, contratos e especialização. A tecla 4 ativa o novo golpe na Cripta.
 
 ## Executar localmente
 
 1. Instala **Python 3.12** e **Godot 4.7**.
-2. Executa `INICIAR_JOGO.bat` na raiz do clone. O servidor local exige autenticação.
-3. Entra com a tua conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
+2. Execute `TESTAR_MVP_1_1_0_8_7.bat` na pasta extraída para usar dados separados. O servidor local exige autenticação.
+3. Entre com a sua conta ou marque Criar conta. O [guia do MVP](docs/MVP_1_1_0_8_6.md) explica como criar uma conta numa base vazia ou consultar a migração de heróis legados.
 4. Dentro do jogo, usa **Z** para abrir a seleção de heróis existentes, **N** para criar um novo herói, **E** para interagir e **Q** para abrir o diário de missões. A seleção por Z requer validação funcional no Godot (clique no dropdown ainda em teste).
 
 > **Dados pessoais:** a pasta de dados e ficheiros SQLite são excluídos do Git. Faz backup antes de atualizar.

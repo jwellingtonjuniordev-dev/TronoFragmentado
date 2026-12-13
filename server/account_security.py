@@ -16,6 +16,9 @@ def _password_hash(password, salt):
 def init_accounts(db_path):
     """Adiciona apenas tabelas novas; não migra saves automaticamente."""
     with closing(sqlite3.connect(db_path)) as db, db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(accounts)")}
+        if columns and not {"id","username","salt","password_hash","created_at"} <= columns:
+            raise ValueError("Formato de contas incompatível. Preserve esta base e use outro TRONO_DATA_DIR.")
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("""CREATE TABLE IF NOT EXISTS accounts (
             id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE,

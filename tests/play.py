@@ -1,0 +1,59 @@
+"""Run three independent Godot clients against a disposable local world."""
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+import uvicorn
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'server'))
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ['TRONO_DATA_DIR'] = tmp
+    os.environ["TRONO_REQUIRE_AUTH"] = "1"
+    import main, account_security
+    main.LEGACY_DB_PATH = Path(tmp)/'absent'
+    main.init_db()
+    original = main.load_character
+    def fixture(name):
+        if os.getenv('TEST_BOARD'):
+            return dict(name=name, dungeon_claimed=True, dungeon_stage=4, gold=200,
+                        chronicle=dict(step=3,rep=15,faction='Vigias do Sino'))
+        return original(name) or dict(name=name, crypt_quest='completed', combat_class=name,
+                                      level=12, hp=300, max_hp=300)
+    main.load_character = fixture
+    original_status = main.status
+    async def spawn(pid):
+        hero = main.players[pid]
+        if hero['name'] and not hero.get('spawned'):
+            hero.update(x=1380,y=1040,spawned=True)
+        await original_status(pid)
+    main.status = spawn
+    sock = socket.socket()
+    sock.bind(('127.0.0.1',0))
+    server = uvicorn.Server(uvicorn.Config(main.app,log_level='warning'))
+    thread = threading.Thread(target=server.run,kwargs={'sockets':[sock]},daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(.05)
+    assert server.started
+    cmd = ['godot','--headless','--path',str(root/'client')]
+    subprocess.run(cmd+['--import'],check=True,stdout=subprocess.DEVNULL)
+    runs = []
+    classes = ['Guerreiro','Mago'] if os.getenv('TEST_DUO') else ['Guerreiro','Mago','Arqueiro']
+    if os.getenv('TEST_BOARD'):
+        classes = ['Guerreiro']
+    for cls in classes:
+        owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")
+        main.claim_new_character(main.DB_PATH,owner,cls)
+        env = dict(os.environ,TEST_CLASS=cls,XDG_DATA_HOME=tmp+'/'+cls,TRONO_PORT=str(sock.getsockname()[1]))
+        runs.append(subprocess.Popen(cmd+['--max-fps','60','--script',str(root/'tests/play.gd')],env=env))
+    results = [proc.wait(timeout=80) for proc in runs]
+    server.should_exit = True
+    thread.join(5)
+    assert results == [0]*len(classes), results

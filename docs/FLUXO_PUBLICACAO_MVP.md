@@ -1,9 +1,5 @@
-# Fluxo de publicação de cada MVP
+# Publicação da integração
 
-1. Implementar e validar a nova versão localmente.
-2. Criar ZIP com `client/`, `server/`, `docs/` e os scripts `SINCRONIZAR_GITHUB.bat` / `.ps1`.
-3. Testar no Godot e obter aprovação.
-4. Executar `SINCRONIZAR_GITHUB.bat` na pasta `mvp` extraída. O script clona a branch `main`, copia as pastas de código e documentação, exclui bases de dados e segredos, mostra o diff e solicita confirmação antes do push.
-5. Confirmar no GitHub o commit e os ficheiros atualizados. Nunca afirmar que o código foi publicado antes desta confirmação.
+O ZIP permite jogar e testar. Para sincronizar é necessário um clone Git. A versão 1.1.0.8.7 está numa branch de integração local, ainda sem publicação confirmada. A primeira publicação desta branch é uma operação separada, mediante autorização. Não aponte o publicador para a main paralela.
 
-**Estado:** MVP 1.0.5.7 aprovado; publicação do código ainda pendente de execução do sincronizador. Não incluir SQLite, `.env` nem dados dos personagens.
+Depois de existir a branch correspondente no GitHub, use VERIFICAR_SINCRONIZACAO.bat no clone. Faça backup dos dados e confirme a árvore de trabalho antes de ATUALIZAR_JOGO.bat. Para novas alterações, selecione os caminhos explicitamente com git add. Use PUBLICAR_ATUALIZACOES.bat, reveja o diff e os testes e confirme o identificador remoto depois do envio. PUBLICAR_GITHUB.ps1 encaminha para o mesmo fluxo. Nunca inclua segredos, saves ou backups.

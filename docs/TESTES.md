@@ -1,7 +1,11 @@
-# Roteiro de testes — MVP 1.0.1
+# Testes 1.1.0.8.7
+
+Consulte [a suíte atual](MVP_1_1_0_8_7.md#validação).
+
+## Roteiro manual de Ecos da Cripta
 
 1. Abrir servidor e cliente sem erros.
-2. Carregar personagem antigo com **N**; confirmar inventário, ouro, XP e talentos.
+2. Carregar personagem antigo com **Z**; confirmar inventário, ouro, XP e talentos.
 3. Com `guardian_quest = completed`, falar com Tessa (**E**) para aceitar *Ecos da Cripta*.
 4. Viajar para a região do portal antigo a sudeste das ruínas, perto de `(1500,1040)`, e usar **E**.
 5. Confirmar mudança do objetivo no diário (**Q**) para eliminar três saqueadores.

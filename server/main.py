@@ -1,6 +1,8 @@
 """MVP 0.3 - authoritative demo combat, quests and loot; in-memory, not production auth."""
 import asyncio
 import logging
+import party
+import chronicle
 import copy
 import json
 import math
@@ -13,7 +15,7 @@ import os
 from pathlib import Path
 from contextlib import asynccontextmanager, suppress, closing
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from account_security import init_accounts, authenticate, issue_session, resolve_session, owns_character, claim_new_character, revoke_session
+from account_security import init_accounts, create_account, authenticate, issue_session, resolve_session, owns_character, claim_new_character, revoke_session
 
 WIDTH, HEIGHT = 1920., 1280.
 SPEED_PER_TICK, RADIUS = 14., 11.
@@ -436,13 +438,21 @@ def init_db():
     init_accounts(DB_PATH)
 
 
-def save_character(p):
-    sync_level_mana(p)
-    sync_attribute_vitality(p)
-    fields = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')
-    data = {k:p[k] for k in fields}
+SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle')
+
+def save_party(members):
+    rows = []
+    for p in members:
+        sync_level_mana(p)
+        sync_attribute_vitality(p)
+        rows.append((p['name'],json.dumps({k:p[k] for k in SAVE_FIELDS})))
     with closing(sqlite3.connect(DB_PATH)) as db, db:
-        db.execute('INSERT INTO characters(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data', (p['name'],json.dumps(data)))
+        db.executemany('INSERT INTO characters(name,data) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data',rows)
+
+
+def save_character(p):
+    save_party([p])
+
 
 def character_name_exists(name):
     # Unicidade sem diferenciar maiusculas/minusculas.
@@ -591,6 +601,11 @@ def bonuses(p):
     # Atributos melhoram o combate; especializacao depende da classe ativa.
     physical = (a['forca'] - 5) if class_name == 'Guerreiro' else (a['destreza'] - 5) if class_name == 'Arqueiro' else (a['inteligencia'] - 5)
     protection = (a['vitalidade'] - 5) // 2
+    _,extra_atk,extra_def,_,_ = chronicle.mastery(p)
+    attack += extra_atk
+    defense += extra_def
+    if p['chronicle'].get('faction') == chronicle.FACTIONS[0]:
+        defense += 3
     return attack + class_bonus.get('attack', 0) + tree_attack + physical, defense + class_bonus.get('defense', 0) + tree_defense + protection
 
 
@@ -761,7 +776,8 @@ async def broadcast(message):
 async def send(pid, message):
     ws = connections.get(pid)
     if ws:
-        await ws.send_json(message)
+        with suppress(WebSocketDisconnect, RuntimeError, OSError):
+            await ws.send_json(message)
 
 def public_monsters():
     return [{**{k: m[k] for k in ('id', 'kind', 'x', 'y', 'hp', 'max_hp', 'alive')}, 'boss_phase': m.get('boss_phase', 1), 'effects': {effect: max(0.0, round(data['until'] - time.monotonic(), 1)) for effect, data in m.get('effects', {}).items() if data['until'] > time.monotonic()}} for m in monsters.values()]
@@ -846,7 +862,13 @@ async def status(pid):
         sync_level_mana(p)
         attribute_points = ensure_attributes(p)
         sync_attribute_vitality(p)
-        await send(pid, {'type': 'profile', 'hp': p['hp'], 'max_hp': p['max_hp'],
+        text, actions = chronicle.journal(p)
+        mate = party.partner(players,p)
+        actions.update(party.options(players,p))
+        ally = dict(name=mate['name'],hp=mate['hp'],pos=mate.get('dungeon_pos')) if mate else {}
+        await send(pid, {'type': 'profile', 'advanced':chronicle.mastery(p)[0],
+                         'special_cd':max(0,p.get('strike_at',0)-time.monotonic()),
+                         'board':chronicle.board(p), 'ally':ally, 'journal': text, 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
                          'valedouro_marks': valedouro_marks_profile(p),
@@ -959,6 +981,137 @@ def crypt_next_step(start, target):
         current = previous[current]
     return current
 
+def start_room(p, stage, index=0):
+    now = time.monotonic()
+    p.update(dungeon_active=True,dungeon_run_stage=stage,dungeon_pos=[CRYPT_HERO_START[0],CRYPT_HERO_START[1]+index],
+             dungeon_enemy_pos=list(CRYPT_ENEMY_START),dungeon_enemy_hp=CRYPT_MAX_HP[stage],
+             dungeon_enemy_next_hit=now+1.8,dungeon_next_basic_attack=0.,
+             dungeon_special_cells=[],dungeon_boss_phase=1,dungeon_special_next=now+5)
+
+
+def advance_room(p,stage,index):
+    p['dungeon_stage'] = max(stage,p['dungeon_stage'])
+    if stage < 4:
+        start_room(p,stage,index)
+    else:
+        p.update(dungeon_active=False,dungeon_run_stage=4)
+    if stage == 4 and not p.get('dungeon_claimed',False):
+        p['dungeon_claimed'] = True
+        p['dungeon_stage'] = 4
+        p['gold'] += 600
+        p['xp'] += 700
+        p['inventory']['Fragmento de metal antigo'] = p['inventory'].get('Fragmento de metal antigo',0)+3
+        while p['xp'] >= p['level']*100:
+            p['xp'] -= p['level']*100
+            p['level'] += 1
+            p['max_hp'] += 10
+            p['hp'] = p['max_hp']
+        return 'Sino Partido purificado! 700 XP, 600 ouro e 3 fragmentos antigos.'
+    elif stage == 4:
+        # Repeatable reward, server-only. Unique first-clear reward remains untouched.
+        repeat_gold = 80
+        repeat_xp = 60
+        p['gold'] += repeat_gold
+        p['xp'] += repeat_xp
+        found_fragment = random.random() < 0.20
+        if found_fragment:
+            p['inventory']['Fragmento de metal antigo'] = p['inventory'].get('Fragmento de metal antigo', 0) + 1
+        while p['xp'] >= p['level'] * 100:
+            p['xp'] -= p['level'] * 100
+            p['level'] += 1
+            p['max_hp'] += 10
+            p['hp'] = p['max_hp']
+        # Rare equipment is granted only by the server, with a unique gear id.
+        class_rewards = CRYPT_CLASS_SETS.get(p.get('combat_class', 'Guerreiro'), CRYPT_CLASS_SETS['Guerreiro'])
+        reward_suffix = ' + 1 fragmento antigo raro!' if found_fragment else ''
+        p['crypt_repeat_clears'] = int(p.get('crypt_repeat_clears', 0)) + 1
+        won_any_gear = False
+        for item_name, chance in zip(class_rewards, (0.08, 0.06, 0.04)):
+            if random.random() < chance:
+                award_crypt_gear(p, item_name)
+                won_any_gear = True
+                reward_suffix += ' + ' + item_name.upper() + ' (raro)!'
+        if won_any_gear:
+            p['crypt_dry_streak'] = 0
+        else:
+            p['crypt_dry_streak'] = int(p.get('crypt_dry_streak', 0)) + 1
+            if p['crypt_dry_streak'] >= 8:
+                missing = crypt_missing_class_items(p)
+                # Prioritize uncollected pieces; if set is complete,
+                # award one random class piece, never another class's.
+                guaranteed = random.choice(missing if missing else class_rewards)
+                award_crypt_gear(p, guaranteed)
+                p['crypt_dry_streak'] = 0
+                reward_suffix += ' + RECOMPENSA GARANTIDA: ' + guaranteed.upper() + '!'
+        progress = 8 - int(p['crypt_dry_streak'])
+        return f'Cripta purificada novamente! +{repeat_gold} ouro, +{repeat_xp} XP.{reward_suffix} Protecao de saque: {progress} repeticoes sem equipamento ate a garantia.'
+    else:
+        return f'Sala {stage}/4 concluida! A sala {stage+1}/4 foi aberta automaticamente.'
+
+
+async def crypt_tick(active_pid, hero, stage, now):
+    hero_pos = tuple(hero.get('dungeon_pos', CRYPT_HERO_START))
+    enemy_pos = tuple(hero.get('dungeon_enemy_pos', CRYPT_ENEMY_START))
+    notices = []
+    # Guardian phases are derived from HP, not saved as extra state.
+    if stage == 3:
+        boss_hp = int(hero.get('dungeon_enemy_hp', 260))
+        phase = 3 if boss_hp <= 85 else (2 if boss_hp <= 170 else 1)
+        old_phase = int(hero.get('dungeon_boss_phase', 1))
+        if phase > old_phase:
+            hero['dungeon_boss_phase'] = phase
+            notices.append(f'GUARDIAO: FASE {phase}! Os ataques especiais ficaram mais perigosos.')
+    else:
+        phase = 1
+    # Server-authoritative telegraphed attacks: lock the target cells
+    # before damage, allowing the player to dodge with WASD or click.
+    if stage >= 1:
+        pending = hero.get('dungeon_special_cells', [])
+        if pending and now >= float(hero.get('dungeon_special_fire_at', 0.0)):
+            threatened = {tuple(c) for c in pending}
+            if hero_pos in threatened:
+                special_damage = hero['dungeon_special_damage']
+                hero['hp'] = max(1, int(hero['hp']) - special_damage)
+                notices.append(f'Ataque especial de {CRYPT_NAMES[stage]}: -{special_damage} HP!')
+            else:
+                notices.append('Esquivaste o ataque especial!')
+            hero['dungeon_special_cells'] = []
+            hero['dungeon_special_next'] = now + (7.0 if stage < 3 else (6.0 - (phase - 1) * 0.75))
+        elif not pending and now >= float(hero.get('dungeon_special_next', now + 8.0)):
+            x, y = hero_pos
+            offsets = [(0, 0)]
+            if stage == 2:
+                offsets += [(-1, 0), (1, 0)]
+            elif stage >= 3:
+                offsets += [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                if phase >= 2:
+                    offsets += [(-2, 0), (2, 0)]
+                if phase >= 3:
+                    offsets += [(0, -2), (0, 2)]
+            hero['dungeon_special_cells'] = [[x + dx, y + dy] for dx, dy in offsets if crypt_valid((x+dx,y+dy))]
+            hero['dungeon_special_damage'] = (0,10,14,22+(phase-1)*5)[stage]
+            hero['dungeon_special_fire_at'] = now + (1.4 if stage < 3 else (1.4 - (phase - 1) * 0.15))
+            notices.append('ATENCAO: sai das casas vermelhas!')
+
+    dungeon_distance = abs(hero_pos[0]-enemy_pos[0])+abs(hero_pos[1]-enemy_pos[1])
+    if dungeon_distance > 1:
+        mate = party.partner(players,hero)
+        step = enemy_pos if mate and active_pid > mate['id'] else crypt_next_step(enemy_pos,hero_pos)
+        if mate and list(step) == mate['dungeon_pos']:
+            step = enemy_pos
+        if step != hero_pos and step != enemy_pos:
+            if mate:
+                mate['dungeon_enemy_pos'] = list(step)
+            hero['dungeon_enemy_pos'] = list(step)
+    elif now >= float(hero.get('dungeon_enemy_next_hit', 0.)):
+        damage = (5, 8, 11, 16)[min(stage,3)]
+        hero['hp'] = max(1, int(hero['hp']) - damage)
+        hero['dungeon_enemy_next_hit'] = now + (1.8 if stage < 3 else 1.25)
+        notices.append(f'{CRYPT_NAMES[stage]} atacou: -{damage} HP.')
+    for message in notices:
+        await send(active_pid,dict(type="notice",text=message))
+    await status(active_pid)
+
 async def simulation():
     tick_count = 0
     while True:
@@ -992,58 +1145,7 @@ async def simulation():
                 stage = int(hero.get('dungeon_run_stage', hero.get('dungeon_stage', 0)))
                 if stage >= 4 or hero.get('hp', 0) <= 0:
                     continue
-                hero_pos = tuple(hero.get('dungeon_pos', list(CRYPT_HERO_START)))
-                enemy_pos = tuple(hero.get('dungeon_enemy_pos', list(CRYPT_ENEMY_START)))
-                # Guardian phases are derived from HP, not saved as extra state.
-                if stage == 3:
-                    boss_hp = int(hero.get('dungeon_enemy_hp', 260))
-                    phase = 3 if boss_hp <= 85 else (2 if boss_hp <= 170 else 1)
-                    old_phase = int(hero.get('dungeon_boss_phase', 1))
-                    if phase > old_phase:
-                        hero['dungeon_boss_phase'] = phase
-                        await send(active_pid, {'type':'notice','text':f'GUARDIAO: FASE {phase}! Os ataques especiais ficaram mais perigosos.'})
-                else:
-                    phase = 1
-                # Server-authoritative telegraphed attacks: lock the target cells
-                # before damage, allowing the player to dodge with WASD or click.
-                if stage >= 1:
-                    pending = hero.get('dungeon_special_cells', [])
-                    if pending and now >= float(hero.get('dungeon_special_fire_at', 0.0)):
-                        threatened = {tuple(c) for c in pending}
-                        if hero_pos in threatened:
-                            special_damage = (0, 10, 14, (22 + (phase - 1) * 5))[min(stage, 3)]
-                            hero['hp'] = max(1, int(hero['hp']) - special_damage)
-                            await send(active_pid, {'type':'notice','text':f'Ataque especial de {CRYPT_NAMES[stage]}: -{special_damage} HP!'})
-                        else:
-                            await send(active_pid, {'type':'notice','text':'Esquivaste o ataque especial!'})
-                        hero['dungeon_special_cells'] = []
-                        hero['dungeon_special_next'] = now + (7.0 if stage < 3 else (6.0 - (phase - 1) * 0.75))
-                    elif not pending and now >= float(hero.get('dungeon_special_next', now + 8.0)):
-                        x, y = hero_pos
-                        offsets = [(0, 0)]
-                        if stage == 2:
-                            offsets += [(-1, 0), (1, 0)]
-                        elif stage >= 3:
-                            offsets += [(-1, 0), (1, 0), (0, -1), (0, 1)]
-                            if phase >= 2:
-                                offsets += [(-2, 0), (2, 0)]
-                            if phase >= 3:
-                                offsets += [(0, -2), (0, 2)]
-                        hero['dungeon_special_cells'] = [[x + dx, y + dy] for dx, dy in offsets if crypt_valid((x + dx, y + dy))]
-                        hero['dungeon_special_fire_at'] = now + (1.4 if stage < 3 else (1.4 - (phase - 1) * 0.15))
-                        await send(active_pid, {'type':'notice','text':'ATENCAO: sai das casas vermelhas!'})
-
-                dungeon_distance = abs(hero_pos[0]-enemy_pos[0])+abs(hero_pos[1]-enemy_pos[1])
-                if dungeon_distance > 1:
-                    step = crypt_next_step(enemy_pos, hero_pos)
-                    if step != hero_pos and step != enemy_pos:
-                        hero['dungeon_enemy_pos'] = list(step)
-                elif now >= float(hero.get('dungeon_enemy_next_hit', 0.)):
-                    damage = (5, 8, 11, 16)[min(stage,3)]
-                    hero['hp'] = max(1, int(hero['hp']) - damage)
-                    hero['dungeon_enemy_next_hit'] = now + (1.8 if stage < 3 else 1.25)
-                    await send(active_pid, {'type':'notice','text':f'{CRYPT_NAMES[stage]} atacou: -{damage} HP.'})
-                await status(active_pid)
+                await crypt_tick(active_pid,hero,stage,now)
         changed = False
         for m in monsters.values():
             if not m['alive']:
@@ -1105,7 +1207,7 @@ async def simulation():
                     m['last_special'] = now
                     hits = []
                     for victim in players.values():
-                        if victim.get('hp', 0) <= 0:
+                        if not victim['name'] or victim.get('dungeon_active') or victim.get('hp', 0) <= 0:
                             continue
                         if math.hypot(victim['x'] - warning['x'], victim['y'] - warning['y']) > warning['radius']:
                             continue
@@ -1122,7 +1224,7 @@ async def simulation():
                 continue
             if 'stun' in m.get('effects', {}):
                 continue
-            nearest = min((p for p in players.values() if p['hp'] > 0),
+            nearest = min((p for p in players.values() if p['name'] and not p.get('dungeon_active') and p['hp'] > 0),
                           key=lambda p: distance(p, m), default=None)
             if nearest is None:
                 continue
@@ -1177,17 +1279,18 @@ async def lifespan(_app):
     with suppress(asyncio.CancelledError):
         await task
 
-app = FastAPI(title='Cronicas do Trono Fragmentado MVP 0.4', lifespan=lifespan)
+VERSION = '1.1.0.8.7'
+app = FastAPI(title='Cronicas do Trono Fragmentado', version=VERSION, lifespan=lifespan)
 
 @app.get('/health')
 def health():
-    return {'status':'ok', 'version':'0.4', 'players':len(players)}
+    return {'status':'ok', 'version':VERSION, 'players':len(players)}
 
 @app.websocket('/ws')
 async def socket(ws: WebSocket):
     await ws.accept()
     pid = str(uuid.uuid4())
-    require_auth = os.environ.get('TRONO_REQUIRE_AUTH', '0') == '1'
+    require_auth = os.environ.get('TRONO_REQUIRE_AUTH', '1') == '1'
     account_id = None
     session_token = None
     p = {'id':pid, 'x':480., 'y':360., 'hp':100, 'max_hp':100, 'level':1, 'xp':0,
@@ -1198,6 +1301,7 @@ async def socket(ws: WebSocket):
         if not blocked(*candidate, ignore_id=pid):
             p['x'],p['y'] = candidate
             break
+    p['chronicle'] = {}
     fresh_hero_template = copy.deepcopy(p)
     joined = False
     async def enter_world():
@@ -1206,7 +1310,7 @@ async def socket(ws: WebSocket):
             return
         connections[pid], players[pid] = ws, p
         joined = True
-        await send(pid, {'type':'welcome','id':pid,'players':[public_player(v) for v in players.values()],
+        await send(pid, {'type':'welcome','version':VERSION,'id':pid,'players':[public_player(v) for v in players.values()],
                          'monsters':public_monsters()})
         await send(pid, {'type':'notice','text':'Pressiona Z para escolher um heroi existente, ou N para criar um novo.'})
         await status(pid)
@@ -1221,12 +1325,22 @@ async def socket(ws: WebSocket):
             if not isinstance(msg, dict):
                 continue
             kind = msg.get('type')
-            if kind == 'auth_login':
+            if joined and kind in ('auth_login','auth_resume','auth_register'):
+                await ws.send_json(dict(type='auth_error',text='Termina a sessão antes de trocar de conta.'))
+                continue
+            if kind in ('auth_login','auth_register'):
                 username, password = msg.get('username'), msg.get('password')
                 if not isinstance(username, str) or not isinstance(password, str) or len(username) > 32 or len(password) > 1024:
                     await ws.send_json({'type':'auth_error', 'text':'Credenciais invalidas.'})
                     continue
-                verified = authenticate(DB_PATH, username, password)
+                if kind == 'auth_register':
+                    try:
+                        verified = await asyncio.to_thread(create_account, DB_PATH, username, password)
+                    except (ValueError, sqlite3.IntegrityError):
+                        await ws.send_json(dict(type='auth_error',text='Nome indisponível ou dados inválidos.'))
+                        continue
+                else:
+                    verified = await asyncio.to_thread(authenticate, DB_PATH, username, password)
                 if verified is None:
                     await ws.send_json({'type':'auth_error', 'text':'Credenciais invalidas.'})
                     continue
@@ -1255,6 +1369,8 @@ async def socket(ws: WebSocket):
             if require_auth and account_id is None:
                 await ws.send_json({'type':'auth_required', 'text':'Autenticacao necessaria.'})
                 continue
+            if p.get('dungeon_active') and kind != 'dungeon_action':
+                continue
             if kind == 'list_heroes':
                 await send(pid, {'type': 'hero_list', 'heroes': [h for h in list_saved_heroes() if not require_auth or owns_character(DB_PATH, account_id, h['name'])]})
                 continue
@@ -1279,6 +1395,9 @@ async def socket(ws: WebSocket):
                 if require_auth and kind == 'name' and character_name_exists(name) and not owns_character(DB_PATH, account_id, name):
                     await send(pid, {'type':'notice','text':'Heroi nao pertence a esta conta.'})
                     continue
+                if p.get('partner'):
+                    await send(pid,dict(type='notice',text='Sai da dupla em F4 antes de trocar de herói.'))
+                    continue
                 # Selecionar nunca cria um heroi e nunca herda dados do anterior.
                 data = load_character(name)
                 if kind == 'select_hero' and data is None:
@@ -1298,7 +1417,7 @@ async def socket(ws: WebSocket):
                     await send(pid, {'type':'notice','text':'Escolhe Guerreiro, Mago ou Arqueiro antes de criar o heroi.'})
                     continue
                 if data:
-                    p.update({k:v for k,v in data.items() if k in ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears')})
+                    p.update({k:v for k,v in data.items() if k in SAVE_FIELDS})
                     p['equipment']={**DEFAULT_EQUIPMENT,**p.get('equipment',{})}
                 else:
                     p['name']=name
@@ -1339,6 +1458,22 @@ async def socket(ws: WebSocket):
                 await send(pid, {'type':'hero_selected','name':p['name']})
                 await status(pid)
                 await broadcast({'type':'state','player':public_player(p)})
+                continue
+            if not p['name']:
+                continue
+            if kind == 'journal' and not p.get('dungeon_active'):
+                key = str(msg.get('action',''))
+                if key.startswith(('accept:', 'invite:', 'disband')):
+                    result, other = party.action(players,p,key)
+                    if other:
+                        info = f"{p['name']} convida-te para a Cripta · F4" if key.startswith('invite:') else result
+                        await send(other['id'],dict(type='notice',text=info))
+                        await status(other['id'])
+                else:
+                    result = chronicle.act(p,key)
+                save_character(p)
+                await send(pid,dict(type='notice',text=result))
+                await status(pid)
                 continue
             if kind == 'use_mana_potion':
                 if p['inventory'].get('Pocao de mana', 0) <= 0:
@@ -1691,8 +1826,6 @@ async def socket(ws: WebSocket):
                 else:
                     await send(pid, {'type':'notice', 'text':'Aproxima-te do Ferreiro para conversar.'})
             elif kind == 'dungeon_action':
-                # Instancia narrativa individual: validacao e recompensas no servidor.
-                # O estado do encontro e efemero; progresso entre salas e unico por heroi.
                 action = str(msg.get('action',''))
                 stage = int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) if p.get('dungeon_active') else int(p.get('dungeon_stage',0))
                 if not p.get('name') or p.get('crypt_quest') != 'completed':
@@ -1702,26 +1835,32 @@ async def socket(ws: WebSocket):
                     if math.hypot(p['x']-1500.,p['y']-1040.) > 175.:
                         await send(pid, {'type':'notice','text':'Aproxima-te do portal da Cripta para entrar.'})
                         continue
-                    if stage >= 4:
-                        # Nova expedicao: reinicia as salas, mas nao o premio unico.
-                        stage = 0
-                        p['dungeon_run_stage'] = 0
-                        await send(pid, {'type':'notice','text':'Nova expedicao! A recompensa unica ja foi recebida.'})
-                    else:
-                        p['dungeon_run_stage'] = stage
-                    p['dungeon_active'] = True
-                    p['dungeon_pos'] = list(CRYPT_HERO_START)
-                    p['dungeon_enemy_pos'] = list(CRYPT_ENEMY_START)
-                    p['dungeon_enemy_next_hit'] = time.monotonic() + 1.8
-                    p['dungeon_next_basic_attack'] = 0.0
-                    p['dungeon_special_cells'] = []
-                    p['dungeon_boss_phase'] = 1
-                    p['dungeon_special_next'] = time.monotonic() + 5.0
-                    p['dungeon_enemy_hp'] = [90, 140, 190, 260][max(0,min(stage,3))]
-                    await send(pid, {'type':'notice','text':'Entraste na Cripta. WASD para explorar; aproxima-te do inimigo. 1 atacar, 2 curar, 3 sair.'})
+                    if p.get('dungeon_active'):
+                        continue
+                    mate = party.partner(players,p)
+                    members = [p]
+                    if mate:
+                        now = time.monotonic()
+                        p['ready_until'] = now+30
+                        if (mate.get('ready_until',0) < now or mate['crypt_quest'] != 'completed'
+                                or math.hypot(mate['x']-1500,mate['y']-1040)>175):
+                            await send(pid,dict(type='notice',text='À espera do par por 30 s. Ambos devem usar K no portal.'))
+                            continue
+                        members.append(mate)
+                        stage = min(stage,mate['dungeon_stage'])
+                    for index,member in enumerate(members):
+                        member.pop('ready_until',None)
+                        start_room(member,stage if stage < 4 else 0,index)
+                    for member in members:
+                        await status(member['id'])
+                    continue
                 elif action == 'leave':
+                    mate = party.partner(players,p)
                     p['dungeon_active'] = False
-                    await send(pid, {'type':'notice','text':'Saíste da Cripta. O progresso entre salas foi guardado.'})
+                    if mate:
+                        mate['dungeon_active'] = False
+                        await status(mate['id'])
+                    await send(pid,dict(type='notice',text='Expedição encerrada. Salas concluídas guardadas.'))
                 elif action == 'walk':
                     if not p.get('dungeon_active') or stage >= 4:
                         continue
@@ -1735,7 +1874,7 @@ async def socket(ws: WebSocket):
                     if crypt_valid((nx,ny)) and (nx,ny) != tuple(p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START))):
                         p['dungeon_pos'] = [nx,ny]
                     await status(pid)
-                elif action in ('attack','heal'):
+                elif action in ('attack','heal','strike'):
                     if not p.get('dungeon_active') or stage >= 4 or p.get('hp',0) <= 0:
                         continue
                     if action == 'heal':
@@ -1748,91 +1887,38 @@ async def socket(ws: WebSocket):
                         crypt_now = time.monotonic()
                         if crypt_now < float(p.get('dungeon_next_basic_attack', 0.0)):
                             continue
-                        cell = p.get('dungeon_pos',list(CRYPT_HERO_START))
-                        enemy_cell = p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START))
+                        cell = p.get('dungeon_pos',CRYPT_HERO_START)
+                        enemy_cell = p.get('dungeon_enemy_pos',CRYPT_ENEMY_START)
                         dungeon_distance = abs(int(cell[0])-int(enemy_cell[0]))+abs(int(cell[1])-int(enemy_cell[1]))
                         crypt_class = str(p.get('combat_class', 'Guerreiro'))
                         crypt_range = 1 if crypt_class == 'Guerreiro' else (3 if crypt_class == 'Arqueiro' else 2)
                         if dungeon_distance > crypt_range:
                             await send(pid, {'type':'notice','text':f'Fora de alcance: {dungeon_distance} casas. Alcance de {crypt_class}: {crypt_range} casas.'})
                             continue
-                        p['dungeon_next_basic_attack'] = crypt_now + 0.65
                         damage = max(12, 12 + p['level']*2 + bonuses(p)[0])
+                        if action == 'strike':
+                            title,_,_,extra,heal = chronicle.mastery(p)
+                            if not title or crypt_now < p.get('strike_at',0):
+                                continue
+                            p['strike_at'] = crypt_now+8
+                            damage += extra
+                            p['hp'] = min(p['max_hp'],p['hp']+heal)
+                        p['dungeon_next_basic_attack'] = crypt_now + 0.65
                         p['dungeon_enemy_hp'] = max(0, int(p.get('dungeon_enemy_hp',90))-damage)
-                    if int(p.get('dungeon_enemy_hp',0)) <= 0:
-                        stage += 1
-                        p['dungeon_run_stage'] = stage
-                        if not p.get('dungeon_claimed',False):
-                            p['dungeon_stage'] = stage
-                        # Keep the tactical dungeon open between rooms. The hero
-                        # only exits after the fourth victory or by pressing 3.
-                        if stage < 4:
-                            p['dungeon_active'] = True
-                            p['dungeon_pos'] = list(CRYPT_HERO_START)
-                            p['dungeon_enemy_pos'] = list(CRYPT_ENEMY_START)
-                            p['dungeon_enemy_hp'] = [90, 140, 190, 260][stage]
-                            p['dungeon_enemy_next_hit'] = time.monotonic() + 1.8
-                            p['dungeon_next_basic_attack'] = 0.0
-                            p['dungeon_special_cells'] = []
-                            p['dungeon_boss_phase'] = 1
-                            p['dungeon_special_next'] = time.monotonic() + 5.0
-                        else:
-                            p['dungeon_active'] = False
-                        if stage == 4 and not p.get('dungeon_claimed',False):
-                            p['dungeon_claimed'] = True
-                            p['dungeon_stage'] = 4
-                            p['gold'] += 600
-                            p['xp'] += 700
-                            p['inventory']['Fragmento de metal antigo'] = p['inventory'].get('Fragmento de metal antigo',0)+3
-                            while p['xp'] >= p['level']*100:
-                                p['xp'] -= p['level']*100
-                                p['level'] += 1
-                                p['max_hp'] += 10
-                                p['hp'] = p['max_hp']
-                            await send(pid, {'type':'notice','text':'Sino Partido purificado! 700 XP, 600 ouro e 3 fragmentos antigos.'})
-                        elif stage == 4:
-                            # Repeatable reward, server-only. Unique first-clear reward remains untouched.
-                            repeat_gold = 80
-                            repeat_xp = 60
-                            p['gold'] += repeat_gold
-                            p['xp'] += repeat_xp
-                            found_fragment = random.random() < 0.20
-                            if found_fragment:
-                                p['inventory']['Fragmento de metal antigo'] = p['inventory'].get('Fragmento de metal antigo', 0) + 1
-                            while p['xp'] >= p['level'] * 100:
-                                p['xp'] -= p['level'] * 100
-                                p['level'] += 1
-                                p['max_hp'] += 10
-                                p['hp'] = p['max_hp']
-                            # Rare equipment is granted only by the server, with a unique gear id.
-                            class_rewards = CRYPT_CLASS_SETS.get(p.get('combat_class', 'Guerreiro'), CRYPT_CLASS_SETS['Guerreiro'])
-                            reward_suffix = ' + 1 fragmento antigo raro!' if found_fragment else ''
-                            p['crypt_repeat_clears'] = int(p.get('crypt_repeat_clears', 0)) + 1
-                            won_any_gear = False
-                            for item_name, chance in zip(class_rewards, (0.08, 0.06, 0.04)):
-                                if random.random() < chance:
-                                    award_crypt_gear(p, item_name)
-                                    won_any_gear = True
-                                    reward_suffix += ' + ' + item_name.upper() + ' (raro)!'
-                            if won_any_gear:
-                                p['crypt_dry_streak'] = 0
-                            else:
-                                p['crypt_dry_streak'] = int(p.get('crypt_dry_streak', 0)) + 1
-                                if p['crypt_dry_streak'] >= 8:
-                                    missing = crypt_missing_class_items(p)
-                                    # Prioritize uncollected pieces; if set is complete,
-                                    # award one random class piece, never another class's.
-                                    guaranteed = random.choice(missing if missing else class_rewards)
-                                    award_crypt_gear(p, guaranteed)
-                                    p['crypt_dry_streak'] = 0
-                                    reward_suffix += ' + RECOMPENSA GARANTIDA: ' + guaranteed.upper() + '!'
-                            progress = 8 - int(p['crypt_dry_streak'])
-                            await send(pid, {'type':'notice','text':f'Cripta purificada novamente! +{repeat_gold} ouro, +{repeat_xp} XP.{reward_suffix} Protecao de saque: {progress} repeticoes sem equipamento ate a garantia.'})
-                        else:
-                            await send(pid, {'type':'notice','text':f'Sala {stage}/4 concluida! A sala {stage+1}/4 foi aberta automaticamente.'})
+                    mate = party.partner(players,p)
+                    members = [p,mate] if mate else [p]
+                    if mate:
+                        mate['dungeon_enemy_hp'] = p['dungeon_enemy_hp']
+                    if p['dungeon_enemy_hp'] <= 0:
+                        # Commit every transition before yielding to the other socket.
+                        messages = [advance_room(member,stage+1,i) for i,member in enumerate(members)]
+                        save_party(members)
+                        for member,message in zip(members,messages):
+                            await send(member['id'],dict(type='notice',text=message))
                     else:
-                        await send(pid, {'type':'notice','text':f'{CRYPT_NAMES[stage]}: {p["dungeon_enemy_hp"]} HP. Cuidado com a perseguicao!'})
-                    if p['name']: save_character(p)
+                        save_character(p)
+                    if mate:
+                        await status(mate['id'])
                 await status(pid)
             elif kind == 'interact':
                 marks_dialogue = interact_valedouro_marks(p)
@@ -2239,5 +2325,8 @@ async def socket(ws: WebSocket):
     finally:
         if joined:
             if p['name']: save_character(p)
+            mate = party.disband(players,p)
             connections.pop(pid,None); players.pop(pid,None)
+            if mate:
+                await status(mate['id'])
             await broadcast({'type':'leave','id':pid})

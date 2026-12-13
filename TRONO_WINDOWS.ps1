@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$branch = 'atualizacao/mvp-1.1.0.8.5'
+$branch = 'integracao/mvp-1.1.0.8.7'
 $remote = "origin/$branch"
 $python = Join-Path $root 'server\.venv\Scripts\python.exe'
 $scratch = $null

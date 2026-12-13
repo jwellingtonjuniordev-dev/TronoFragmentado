@@ -550,6 +550,7 @@ var login_user: LineEdit
 var login_password: LineEdit
 var login_feedback: Label
 var login_button: Button
+var new_account := CheckBox.new()
 var logout_button: Button
 var logout_pending := false
 var logout_wait_seconds := 0.0
@@ -580,8 +581,9 @@ func _login_submit() -> void:
 		login_feedback.text = "Preenche utilizador e palavra-passe."
 		return
 	login_feedback.text = "A autenticar..."
-	socket.send_text(JSON.stringify({"type":"auth_login", "username":login_user.text.strip_edges(), "password":login_password.text}))
+	socket.send_text(JSON.stringify({"type":"auth_register" if new_account.button_pressed else "auth_login", "username":login_user.text.strip_edges(), "password":login_password.text}))
 	login_password.clear()
+	new_account.button_pressed = false
 
 func _login_logout() -> void:
 	if logout_pending or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
@@ -623,9 +625,9 @@ func _login_create_ui() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(backdrop)
 	login_panel = PanelContainer.new()
-	login_panel.custom_minimum_size = Vector2(420, 290)
+	login_panel.custom_minimum_size = Vector2(480, 340)
 	login_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	login_panel.position = Vector2(-210, -145)
+	login_panel.position = Vector2(-240, -170)
 	backdrop.add_child(login_panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
@@ -641,6 +643,9 @@ func _login_create_ui() -> void:
 	login_password.placeholder_text = "Palavra-passe"
 	login_password.secret = true
 	content.add_child(login_password)
+	new_account.text = "Criar conta · nome 3–32 e senha 12+ caracteres"
+	new_account.toggled.connect(func(on): login_button.text = "Criar conta" if on else "Entrar no reino")
+	content.add_child(new_account)
 	login_feedback = Label.new()
 	login_feedback.text = "A ligar ao servidor..."
 	login_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -681,7 +686,7 @@ func _login_reconnect() -> void:
 	logout_button.visible = false
 	login_feedback.text = "A ligar ao servidor..."
 	_login_show()
-	var err := socket.connect_to_url("ws://127.0.0.1:8000/ws")
+	var err := socket.connect_to_url("ws://127.0.0.1:%s/ws" % (OS.get_environment("TRONO_PORT") if OS.has_environment("TRONO_PORT") else "8000"))
 	if err != OK:
 		login_feedback.text = "Falha de ligacao ao servidor (%s)." % err
 
@@ -1207,6 +1212,8 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if ledger.visible:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		steady_warnings = not steady_warnings
 		var config := ConfigFile.new()
@@ -2031,7 +2038,64 @@ func _load_visual_preferences() -> void:
 func _warning_opacity(base: float, amplitude: float, frequency: float) -> float:
 	return base if steady_warnings else base + amplitude * sin(animation_time * frequency)
 
+var ledger := PanelContainer.new()
+var chapters := VBoxContainer.new()
+var chapter_text := Label.new()
+var last_options := {}
+var trail_map := GridContainer.new()
+var last_board := []
+
+func _build_journal() -> void:
+	ledger.position = Vector2(225, 75)
+	ledger.size = Vector2(510, 470)
+	add_child(ledger)
+	var scroll := ScrollContainer.new()
+	ledger.add_child(scroll)
+	chapters.custom_minimum_size.x = 484
+	scroll.add_child(chapters)
+	chapter_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chapters.add_child(chapter_text)
+	trail_map.columns = 7
+	chapters.add_child(trail_map)
+	ledger.hide()
+
+func _refresh_journal() -> void:
+	var option_map: Dictionary = profile.get("options", {})
+	var pos: Dictionary = players.get(player_id, {})
+	chapter_text.text = "VALEDOURO   /   F4 para voltar   ·   (%d, %d)\n\n%s\n\n%s" % [pos.get("x",0),pos.get("y",0),profile.get("journal",""),notice]
+	var board: Array = profile.get("board",[])
+	if board != last_board:
+		last_board = board.duplicate()
+		for tile in trail_map.get_children():
+			trail_map.remove_child(tile)
+			tile.queue_free()
+		for row in board:
+			for mark in row:
+				var tile := Label.new()
+				tile.custom_minimum_size = Vector2(63, 26)
+				tile.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				tile.text = mark
+				tile.modulate = {"@":Color("70ffcd"),"#":Color("a0abb8"),"X":Color("ffd27b")}.get(mark,Color.WHITE)
+				trail_map.add_child(tile)
+	if option_map == last_options:
+		return
+	last_options = option_map.duplicate()
+	for child in chapters.get_children():
+		if child != chapter_text and child != trail_map:
+			chapters.remove_child(child)
+			child.queue_free()
+	for key in option_map:
+		var button := Button.new()
+		button.text = option_map[key]
+		button.pressed.connect(_journal_action.bind(key))
+		chapters.add_child(button)
+
+func _journal_action(key: String) -> void:
+	socket.send_text(JSON.stringify({"type":"journal", "action":key}))
+
 func _ready() -> void:
+	_build_journal()
+
 	_load_visual_preferences()
 	_setup_game_audio()
 	gathering_audio = AudioStreamPlayer.new()
@@ -2232,8 +2296,9 @@ func _process(delta: float) -> void:
 				var cfg := ConfigFile.new()
 				cfg.set_value("hero", "name", remembered_hero)
 				cfg.save(HERO_CONFIG)
-				notice = "A jogar com " + remembered_hero
+				notice = "A jogar com " + remembered_hero + " · F4 Campanha e grupos"
 			"welcome":
+				DisplayServer.window_set_title("Crónicas do Trono Fragmentado · MVP " + str(payload.get("version","")))
 				if login_authorized:
 					_login_hide()
 				player_id = str(payload.get("id", ""))
@@ -2451,11 +2516,20 @@ func _process(delta: float) -> void:
 	elif socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		login_reconnect_wait = 0.0
 	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		ledger.hide()
 		if login_panel != null and not login_panel.get_parent().visible:
 			login_feedback.text = "Ligacao interrompida. A tentar recuperar sessao..."
 			_login_show()
 		return
 	if login_panel != null and login_panel.get_parent().visible:
+		return
+	if _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
+		ledger.visible = not ledger.visible
+	if dungeon_active:
+		ledger.hide()
+	if ledger.visible:
+		_refresh_journal()
+		queue_redraw()
 		return
 	if _pressed_once(KEY_T) and not name_input.visible:
 		auto_combat = not auto_combat
@@ -2553,7 +2627,9 @@ func _process(delta: float) -> void:
 		var crypt_class_now := str(profile.get("combat_class", "Guerreiro"))
 		var crypt_range_now: int = 1 if crypt_class_now == "Guerreiro" else (3 if crypt_class_now == "Arqueiro" else 2)
 		var crypt_auto_ready: bool = auto_combat and dungeon_enemy_hp > 0 and crypt_distance_now <= crypt_range_now and dungeon_auto_attack_elapsed >= 0.8
-		if attack_key_pressed or crypt_auto_ready:
+		if _pressed_once(KEY_4) and profile.get("advanced","") != "":
+			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"strike"}))
+		elif attack_key_pressed or crypt_auto_ready:
 			dungeon_auto_attack_elapsed = 0.0
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"attack"}))
 		elif heal_key_pressed:
@@ -2856,6 +2932,11 @@ func _draw() -> void:
 				var pos := Vector2(float(p.get("x",0)), float(p.get("y",0)))
 				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false, p)
 	_draw_region_signs()
+	for npc in [["Halen",Vector2(980,320)],["Elira",Vector2(490,730)]]:
+		var loc: Vector2 = npc[1]
+		draw_circle(loc, 14, Color("487170"))
+		draw_circle(loc + Vector2(0,-14), 9, Color("edbd8e"))
+		draw_string(ThemeDB.fallback_font,loc+Vector2(-36,-29),str(npc[0])+" · F4",0,-1,15,Color.WHITE)
 	_draw_gather_markers()
 	_draw_night_lighting()
 	# Boss label above scenery and trees, centered without truncation.
@@ -3595,7 +3676,7 @@ func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(0, 0, 960, 45), Color("172329", 0.96))
 	draw_line(Vector2(0, 44), Vector2(960, 44), Color("c69a5c"), 2)
-	draw_string(font, Vector2(16, 29), "CRONICAS DO TRONO FRAGMENTADO   |   VALEDOURO - REINOS EM ASCENSAO", HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
+	draw_string(font, Vector2(16, 29), "CRONICAS DO TRONO FRAGMENTADO   |   VALEDOURO   |   F4 CAMPANHA", HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
 	# Painel fixo: indicadores, atalhos e mensagens ocupam linhas independentes.
 	# O mundo continua clicavel apenas acima de y=538; nao alterar limites de input.
 	draw_rect(Rect2(0, 538, 960, 102), Color("172329", 0.98))
@@ -4191,6 +4272,11 @@ func _draw_crypt_dungeon() -> void:
 				draw_rect(r.grow(-3), Color(1.0, 0.34, 0.25, 0.9), false, 2.5)
 			if cell in dungeon_click_path:
 				draw_rect(r.grow(-5), Color("91d3ac", 0.8), false, 2.0)
+	var ally: Dictionary = profile.get("ally",{})
+	if ally.get("pos") is Array:
+		var ally_at := origin + Vector2(ally.pos[0]+0.5,ally.pos[1]+0.5)*cell_size
+		draw_arc(ally_at,21,0,TAU,32,Color("65efc5"),3)
+		draw_string(font,Vector2(540,96),"%s · %d HP" % [ally.name,ally.hp],0,300,16,Color("65efc5"))
 	for torch_position in torch_positions:
 		var flame := 4.0 + sin(animation_time * 7.0 + torch_position.x) * 2.0
 		draw_circle(torch_position, 23.0, Color(1.0, 0.48, 0.13, 0.07))
@@ -4258,6 +4344,8 @@ func _draw_crypt_dungeon() -> void:
 		enemy_title += "  |  FASE %d/3" % dungeon_boss_phase
 	draw_string(font, Vector2(270, 493), enemy_title, HORIZONTAL_ALIGNMENT_LEFT, 450, 15, Color("ffb1a3"))
 	draw_string(font, Vector2(125, 540), "WASD / CLIQUE MOVER   [1] ATACAR   [T] AUTO: %s   [2] POCAO   [3] SAIR" % ("ON" if auto_combat else "OFF"), HORIZONTAL_ALIGNMENT_LEFT, 720, 15, Color("d5f0cb"))
+	if profile.get("advanced","") != "":
+		draw_string(font, Vector2(535,124), "[4] %s · %.1f s" % [profile.advanced,profile.special_cd],0,700,14,Color("ffd27b"))
 	var crypt_help: String = "PERIGO! Sai das celulas vermelhas! %.1f s" % dungeon_special_in if not dungeon_special_cells.is_empty() else "Azul: alcance | Verde: clique | Dourado: AUTO (T) | WASD interrompe."
 	draw_string(font, Vector2(125, 563), crypt_help, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("bac4c4"))
 	

@@ -1,0 +1,73 @@
+extends SceneTree
+
+var game
+var entered := false
+var invited := false
+var login := false
+var selected := false
+var phases := {}
+var rooms := {}
+var last_state := ""
+var route := ["Vale das Brumas","Leste","Leste","Norte","Norte","Norte","Leste","Norte","Leste","Leste","Leste","Entregar a expedição","Alquimia","Entregar Elixir","Especializar"]
+
+
+func _initialize():
+	game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	game.remembered_hero = OS.get_environment("TEST_CLASS")
+
+func _process(_delta):
+	if Time.get_ticks_msec() > 65000:
+		print("Timeout ", rooms, phases, game.notice)
+		quit(1)
+	if not login and game.login_required and game.socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		login = true
+		game.login_user.text = OS.get_environment("TEST_CLASS")
+		game.login_password.text = "teste-local-123"
+		game._login_submit()
+	if game.login_authorized and not selected:
+		selected = true
+		game.socket.send_text(JSON.stringify({"type":"select_hero","name":OS.get_environment("TEST_CLASS")}))
+	if game.profile.get("name", "") != OS.get_environment("TEST_CLASS"):
+		return false
+	if OS.has_environment("TEST_BOARD"):
+		game.ledger.show()
+		game._refresh_journal()
+		var state := str([game.profile.board,game.profile.options,game.profile.gold])
+		if state == last_state:
+			return false
+		last_state = state
+		if route.is_empty():
+			print(game.profile.advanced, " ",game.profile.gold)
+			quit(0 if game.profile.advanced == "Paladino" and game.profile.gold == 165 else 1)
+			return false
+		var step = route.pop_front()
+		for button in game.chapters.get_children():
+			if button is Button and step in button.text:
+				button.pressed.emit()
+				return false
+		print("Ação ausente ",step,state)
+		quit(1)
+		return false
+	if OS.has_environment("TEST_DUO") and game.profile.get("ally",{}).is_empty() and not entered:
+		game.ledger.show()
+		game._refresh_journal()
+		if not invited:
+			for button in game.chapters.get_children():
+				if button is Button and (button.text == "Aceitar convite de Guerreiro" or (game.profile.name == "Guerreiro" and button.text == "Convidar Mago")):
+					button.pressed.emit()
+					invited = true
+		return false
+	if not entered:
+		game.ledger.hide()
+		entered = true
+		game.auto_combat = true
+		game.socket.send_text(JSON.stringify({"type":"dungeon_action","action":"enter"}))
+	if game.dungeon_active:
+		rooms[game.dungeon_stage] = true
+		if game.dungeon_stage == 3:
+			phases[game.dungeon_boss_phase] = true
+	elif game.dungeon_stage == 4:
+		print("Cripta ",game.profile.get("combat_class"),rooms,phases)
+		quit(0 if rooms.size() == 4 and phases.has(1) and phases.has(2) and phases.has(3) else 1)
+	return false
