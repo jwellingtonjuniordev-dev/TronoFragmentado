@@ -25,7 +25,7 @@ Consulte README.md, docs/MVP_1_1_0_8_7.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP 
 
 O usuário aprovou a 1.1.0.8.7 publicada. A 1.1.0.8.8 continua local. Consulte docs/MVP_1_1_0_8_8.md para instalar o pacote incremental sobre uma cópia da base. TESTAR_MVP_1_1_0_8_8.bat e ESCOLHER_GODOT.bat usam um novo diretório de ensaio. Não sincronize a branch nova antes da publicação.
 
-F4 agora oferece Histórico de aventura por herói com tempo conectado por objetivo, poções e receitas de contratos e repetições. Com 20 de reputação, os Vigias do Sino recebem O último toque e a Liga dos Artesãos recebe A ponte de âmbar. Cada missão concede título e 10 de reputação uma vez. O cliente tenta reselecionar o herói após queda na sessão aberta, com combate automático desligado.
+F4 agora oferece Histórico de aventura por herói com tempo conectado por objetivo, poções e receitas de contratos e repetições. Com 20 de reputação, os Vigias do Sino recebem O último toque e a Liga dos Artesãos recebe A ponte de âmbar. Cada missão concede título e 10 de reputação uma vez. O cliente tenta selecionar novamente o herói após queda na sessão aberta, com combate automático desligado.
 
 ## Evidências de 13/12/2026
 
@@ -38,3 +38,7 @@ Passaram quatro modos Godot 4.7.2 sem interface gráfica no Linux com personagen
 1. Validar o iniciador e a legibilidade do histórico no Windows. Jogar desde o cadastro com cada classe, registrar tempos, mortes, consumo e saldo com equipamento e habilidades. Comparar várias partidas antes de ajustar o Mago ou os preços.
 2. Testar queda física em dupla, expiração da sessão, reinício do servidor e entrega das duas missões em clientes reais. Verificar backups em dois PCs Windows independentes.
 3. Avaliar um segundo capítulo por facção e grupos maiores com testes de recompensa simultânea. Antes de acesso público, revisar TLS, limites de tráfego, métricas e carga.
+
+## Verificação do pacote
+
+Na revisão de código 142d72c, dois clones locais avançaram por fast-forward desde 80b5b99. Cada banco sintético e seu backup conservaram os próprios registros e passaram no integrity_check. O ZIP incremental de 17 arquivos aplicado à base reproduziu todos os arquivos rastreados byte a byte. Falta a validação em computadores físicos.
