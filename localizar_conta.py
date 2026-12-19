@@ -18,6 +18,9 @@ def sources(base, project, home):
     roots.extend(p/'data' for p in project.parents if p.name.lower()=='tronofragmentado')
     roots.extend(base.glob('ensaio-*'))
     roots.extend((base/'recuperados').glob('*'))
+    roots.extend((base/'recuperados-1.1.0.8.10').glob('*'))
+    roots.extend((base/"recuperados-1.1.0.8.12").glob("*"))
+    roots.extend((base/'recuperados-1.1.0.8.11').glob('*'))
     for folder in roots:
         yield folder/FILE
         yield from (folder/'backups').glob('*.sqlite3')
@@ -56,9 +59,17 @@ def matches(paths, username):
     return sorted(found,key=lambda row:(row[1],row[0].stat().st_mtime),reverse=True)
 
 
-def recover(path, base, username):
+def pool(base,current):
+    if current.name=="ensaio-1.1.0.8.12":
+        return base/"recuperados-1.1.0.8.12"
+    if current.name=="ensaio-1.1.0.8.11":
+        return base/"recuperados-1.1.0.8.11"
+    return base/('recuperados-1.1.0.8.10' if current.name=='ensaio-1.1.0.8.10' else 'recuperados')
+
+
+def recover(path, base, username, current=None):
     # A unique directory keeps all existing saves, including empty trials, intact.
-    parent = base/'recuperados'
+    parent = pool(base,current or base)
     parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as work:
         snapshot = Path(work)/FILE
@@ -87,7 +98,7 @@ def choose(base, current):
     while True:
         found = matches(paths,username)
         for i,(path,count) in enumerate(found,1):
-            direct = path==current/FILE or path.parent.parent==base/'recuperados' and path.name==FILE
+            direct = path==current/FILE or path.parent.parent==pool(base,current) and path.name==FILE
             action = 'CONTINUAR' if direct else 'CRIAR COPIA'
             date = datetime.fromtimestamp(path.stat().st_mtime).strftime('%d/%m/%Y %H:%M')
             print(f'[{i}] {action} | {count} personagem(ns) | {date}\n    {path}')
@@ -104,9 +115,9 @@ def choose(base, current):
                 print('Arquivo nao encontrado.')
         elif cmd.isdecimal() and 1<=int(cmd)<=len(found):
             path = found[int(cmd)-1][0]
-            if path==current/FILE or (path.parent.parent==base/'recuperados' and path.name==FILE):
+            if path==current/FILE or (path.parent.parent==pool(base,current) and path.name==FILE):
                 return path.parent
-            return recover(path,base,username)
+            return recover(path,base,username,current)
 
 
 def main():

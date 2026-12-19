@@ -1,4 +1,5 @@
 """Public ground items, guild registry and bounded, session-only chat."""
+import social
 import copy
 import json
 import math
@@ -110,16 +111,18 @@ async def chat(game,p,msg):
         target = str(msg.get('target','')).strip().casefold()
         other = game.party.partner(game.players,p) if channel=='Grupo' else next(
             (q for q in game.players.values() if q.get('name') and q['name'].casefold()==target),None)
-        if not other or other is p:
+        if not other or other is p or social.blocked(p,other):
             sender,text = 'Sistema','Sem dupla ativa.' if channel=='Grupo' else 'Destinatário indisponível.'
         else:
             recipients.append(other)
     elif channel=='NPC':
         xy = min(GUIDES,key=lambda point:near(p,point))
-        sender,text = GUIDES[xy] if near(p,xy)<=90 and not p.get('dungeon_active') else ('Sistema','Aproxima-te de um NPC.')
+        sender,text = GUIDES[xy] if near(p,xy)<=90 and not game.expedition(p) and not p.get('dungeon_active') else ('Sistema','Aproxima-te de um NPC.')
     else:
         return
     for q in recipients:
+        if social.blocked(p,q):
+            continue
         label = sender
         if channel=='Amigo' and q is p and len(recipients)>1:
             label = 'Para '+recipients[1]['name']

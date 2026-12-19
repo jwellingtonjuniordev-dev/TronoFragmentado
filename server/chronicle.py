@@ -98,7 +98,7 @@ def explore(p,key):
     state = p['chronicle']
     if key.startswith('travel:'):
         state.update(region=key.split(':')[1],cell=[0,4])
-        return 'Segue o trilho até X.'
+        return 'Segue a estrada até à marca dourada. F4 para consultar o diário.'
     if key.startswith('step:'):
         dx,dy = DIRECTIONS[key.split(':')[1]]
         x,y = state['cell']

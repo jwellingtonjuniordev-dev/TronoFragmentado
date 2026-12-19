@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def fixture(name):
         if plaza:
             return dict(name=name,level=5,inventory={'Pele de lobo':1})
-        if os.getenv('TEST_BOARD'):
+        if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV'):
             return dict(name=name, dungeon_claimed=True, dungeon_stage=4, gold=200,
                         chronicle=dict(step=3,rep=15,faction='Vigias do Sino'))
         return dict(name=name, crypt_quest='completed', combat_class=name,
@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
         hero = main.players[pid]
         if hero['name'] and not hero.get('spawned'):
             hero.update(x=780 if plaza else 1380,y=290 if plaza else 1040,spawned=True)
+            if os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV'): hero.update(x=410,y=410)
         if reconnect and not cut and hero.get('dungeon_stage') == 1:
             # Drop the transport after the SQLite commit, before the next profile.
             cut.append(pid)
@@ -53,11 +54,11 @@ with tempfile.TemporaryDirectory() as tmp:
             break
         time.sleep(.05)
     assert server.started
-    cmd = ['godot','--headless','--path',str(root/'client')]
+    cmd = [os.environ.get('GODOT','godot'),'--headless','--path',str(root/'client')]
     subprocess.run(cmd+['--import'],check=True,stdout=subprocess.DEVNULL)
     runs = []
     classes = ['Guerreiro','Mago'] if os.getenv('TEST_DUO') else ['Guerreiro','Mago','Arqueiro']
-    if os.getenv('TEST_BOARD') or reconnect or plaza:
+    if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV') or reconnect or plaza:
         classes = ['Guerreiro']
     for cls in classes:
         owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")
@@ -65,8 +66,10 @@ with tempfile.TemporaryDirectory() as tmp:
             db.execute("INSERT INTO characters(name,data) VALUES (?,?)",(cls,json.dumps(fixture(cls))))
         db.close()
         main.claim_new_character(main.DB_PATH,owner,cls)
-        env = dict(os.environ,TEST_CLASS=cls,XDG_DATA_HOME=tmp+'/'+cls,TRONO_PORT=str(sock.getsockname()[1]))
-        runs.append(subprocess.Popen(cmd+['--max-fps','60','--script',str(root/'tests/play.gd')],env=env))
+        # Godot no Windows ignora XDG_DATA_HOME; a sessão gravada é separada pela chave TRONO_DATA_DIR.
+        env = dict(os.environ,TEST_CLASS=cls,XDG_DATA_HOME=tmp+'/'+cls,TRONO_DATA_DIR=tmp+'/'+cls,TRONO_PORT=str(sock.getsockname()[1]))
+        log = ['--log-file',os.path.join(os.environ['GODOT_LOG_DIR'],cls+'.log')] if os.getenv('GODOT_LOG_DIR') else []
+        runs.append(subprocess.Popen(cmd+log+['--max-fps','60','--script',str(root/'tests/play.gd')],env=env))
     results = [proc.wait(timeout=80) for proc in runs]
     server.should_exit = True
     thread.join(5)

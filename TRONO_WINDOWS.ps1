@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$branch = 'integracao/mvp-1.1.0.8.9'
+$branch = 'integracao/mvp-1.1.0.8.12'
 $remote = "origin/$branch"
 $python = Join-Path $root 'server\.venv\Scripts\python.exe'
 $scratch = $null
@@ -169,7 +169,7 @@ try {
             $project = Join-Path $scratch 'client'
             & robocopy (Join-Path $root 'client') $project /E /XD .godot .import /XJ /NFL /NDL /NJH /NJS /NP
             if ($LASTEXITCODE -ge 8) { throw 'Falha ao preparar a copia local do cliente.' }
-            Import-Godot $godot $project
+            Run $python @((Join-Path $root "importar_cliente.py"), $godot, $project)
             Start-Server $root 8000
             $client = Start-Process -FilePath $godot -ArgumentList ('--path "' + $project + '"') -PassThru
             $client.WaitForExit()

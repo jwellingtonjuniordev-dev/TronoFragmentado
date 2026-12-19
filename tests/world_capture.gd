@@ -1,0 +1,41 @@
+# Captura o mapa de Valedouro inteiro (1920×1280) em 4 quadros para rever cenários.
+# Executar com janela: godot --path client --resolution 960x640 --script <este ficheiro>
+# Grava REVIEW_DIR/mundo.png.
+extends SceneTree
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	var g = load("res://scripts/main.gd").new()
+	root.add_child(g)
+	g.set_process(false)
+	for child in g.get_children():
+		if child is CanvasItem or child is CanvasLayer:
+			child.hide()
+	root.size = Vector2i(960, 640)
+	var whole := Image.create_empty(1920, 1280, false, Image.FORMAT_RGBA8)
+	for ty in 2:
+		for tx in 2:
+			g.camera_offset = Vector2(tx * 960, ty * 640)
+			g.queue_redraw()
+			for i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			var shot := root.get_texture().get_image()
+			shot.convert(Image.FORMAT_RGBA8)
+			whole.blit_rect(shot, Rect2i(0, 0, 960, 640), Vector2i(tx * 960, ty * 640))
+	var dir := OS.get_environment("REVIEW_DIR")
+	var spot := OS.get_environment("SPOT")
+	if spot != "":
+		# SPOT=x,y: um só quadro com o canto superior esquerdo nesse ponto do mundo.
+		var xy := spot.split(",")
+		g.camera_offset = Vector2(float(xy[0]), float(xy[1]))
+		g.queue_redraw()
+		for i in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png((dir if dir != "" else "user:/") + "/spot.png")
+	whole.save_png((dir if dir != "" else "user:/") + "/mundo.png")
+	print("Mundo gravado")
+	quit(0)

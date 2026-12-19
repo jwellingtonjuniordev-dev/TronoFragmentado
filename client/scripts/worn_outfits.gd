@@ -1,24 +1,27 @@
 extends RefCounted
 
-# Corte, tecido/metal, debrum, detalhe e distintivo. A ordem das linhas
+# Corte, tecido/metal, debrum, detalhe e distintivo. Cores tiradas dos ícones
+# em assets/icones/itens (quantização dos píxeis), para o corpo igualar o inventário. A ordem das linhas
 # acompanha o atlas do corpo: frente, costas, esquerda e direita.
 const DESIGNS := {
-	"Armadura de couro": ["jerkin", "874d30", "d59862", "573325", "laces"],
-	"Armadura de ferro": ["plate", "7c858b", "c4cbd0", "792e32", "rivets"],
-	"Armadura de pedra": ["stone", "827b60", "b6ae77", "694841", "moss"],
-	"Armadura de placas reais": ["royal", "8a4044", "e6b877", "f7e0b1", "sun"],
-	"Armadura do trono": ["royal", "682a37", "edbb62", "b4793d", "crown"],
-	"Armadura do Sino Partido": ["royal", "8d3151", "e8ac69", "b86472", "bell"],
-	"Armadura do Bastião": ["plate", "923842", "dec18b", "b7dced", "diamond"],
-	"Couraca da Guarda": ["plate", "9e5251", "e3af5b", "c2c7cb", "shield"],
-	"Colete do Explorador": ["jerkin", "527b53", "cc9d65", "956448", "straps"],
-	"Colete do Batedor": ["scout", "468081", "c3a887", "e6d6ad", "buckle"],
-	"Colete da Sombra Verde": ["hood", "4f642d", "a7a04e", "71512f", "leaf"],
-	"Colete do Sino Partido": ["hood", "526d9a", "efc176", "73af9b", "bell"],
-	"Veste do Aprendiz": ["robe", "375da3", "e5b254", "76a3d8", "knot"],
-	"Manto do Eco": ["robe", "285d8e", "d9b469", "75bfd4", "echo"],
-	"Manto das Estrelas": ["cloak", "344582", "e2bd78", "9fb5ee", "moon"],
-	"Manto do Sino Partido": ["fur_cloak", "4f4885", "d6aa67", "f0d7b4", "bell"],
+	"Colete do Salgueiro": ["scout","2f7a52","f4ead0","c9e0b0","leaf"],
+	"Couraça do Eco": ["plate","4e388a","c3e8ff","8fb8d8","diamond"],
+	"Armadura de couro": ["jerkin", "9a5636", "e8bb84", "553128", "laces"],
+	"Armadura de ferro": ["plate", "8c8f97", "e9e6e2", "6d5756", "rivets"],
+	"Armadura de pedra": ["stone", "8a7f55", "dfd397", "aab338", "moss"],
+	"Armadura de placas reais": ["royal", "4b528f", "edbc67", "fbeeb5", "sun"],
+	"Armadura do trono": ["royal", "5f5585", "f8dd9d", "e0a861", "crown"],
+	"Armadura do Sino Partido": ["royal", "8a3a68", "f5ca68", "dc8c56", "bell"],
+	"Armadura do Bastião": ["plate", "3d5fae", "fcc63a", "e49428", "diamond"],
+	"Couraca da Guarda": ["plate", "515485", "f8d479", "b07f59", "shield"],
+	"Colete do Explorador": ["jerkin", "a9542f", "f4c27a", "69392a", "straps"],
+	"Colete do Batedor": ["scout", "8a4e36", "fbe6b8", "e8aa6f", "buckle"],
+	"Colete da Sombra Verde": ["hood", "6a6a1c", "d1ba45", "69472d", "leaf"],
+	"Colete do Sino Partido": ["hood", "913a94", "efbd60", "bd647e", "bell"],
+	"Veste do Aprendiz": ["robe", "5363ad", "f7dd78", "f1ac3e", "knot"],
+	"Manto do Eco": ["robe", "445299", "fcc74a", "f5e183", "echo"],
+	"Manto das Estrelas": ["cloak", "4a56a3", "edb157", "fad67e", "moon"],
+	"Manto do Sino Partido": ["fur_cloak", "733d62", "f0c178", "fceeb9", "bell"],
 }
 
 # Inclinação das pernas e do quadril nos três fotogramas de marcha de cada lado.
@@ -110,7 +113,7 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 					elif plate and not back and y in [54, 57, 63, 66] and width > 4.0:
 						tone = material.darkened(0.26)
 					if cut in ["plate", "stone"] and y > 61 and width > 6.0 and width < cut_width - 1.0:
-						tone = Color("843f45").darkened(width * 0.014)
+						tone = material.darkened(0.30 + width * 0.014)
 					if cut == "royal" and y > 61 and width > 4.0 and width < cut_width - 1.0:
 						var panel_edge := (y - 61.0) * 0.30 + (4.0 if emblem == "bell" else 7.0)
 						if absf(width - panel_edge) < 0.85:

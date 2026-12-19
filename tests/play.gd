@@ -2,6 +2,8 @@ extends SceneTree
 
 var game
 var entered := false
+var chat_sent := false
+var chat_checked := false
 var initial_pid := ""
 var invited := false
 var login := false
@@ -45,6 +47,38 @@ func _process(_delta):
 			return false
 		validated_names = true
 		print("Guardiões verificados ", names)
+	if OS.has_environment("TEST_FIELD_NAV"):
+		# Clique no Moinho a partir do portal: a rota tem de contornar casas e usar a ponte.
+		if not entered:
+			entered=true
+			press_key(KEY_V)
+		elif game.trail.region=="vale" and not chat_sent and not game.field.data.is_empty():
+			chat_sent=true
+			game.field.route = game.field.plan(Vector2(680,318))
+			print("Rota com ", game.field.route.size(), " pontos")
+			if game.field.route.is_empty():
+				quit(1)
+		if chat_sent and game.field.target.distance_to(Vector2(680,318)) < 30:
+			print("Chegou ao Moinho em ", Time.get_ticks_msec(), " ms: ", game.field.target)
+			quit(0)
+		return false
+	if OS.has_environment("TEST_FIELD"):
+		if not entered:
+			entered=true
+			press_key(KEY_V)
+		elif game.trail.region=="vale" and not chat_sent:
+			chat_sent=true
+			game._plaza_send({"type":"adventure","action":"move","dx":1,"dy":0})
+		elif chat_sent and game.field.feet.x>241 and not chat_checked:
+			chat_checked=true
+			press_key(KEY_E)
+		elif chat_checked and game.trail.region=="":
+			print("Portal, deslocamento e regresso OK")
+			quit(0)
+		return false
+	if OS.has_environment("TEST_MAPS"):
+		map_test()
+		return false
 	if OS.has_environment("TEST_PLAZA"):
 		plaza_test()
 		return false
@@ -89,6 +123,19 @@ func _process(_delta):
 		game.auto_combat = true
 		game.socket.send_text(JSON.stringify({"type":"dungeon_action","action":"enter"}))
 	if game.dungeon_active:
+		if OS.has_environment("TEST_DUO") and not chat_checked:
+			if not chat_sent:
+				press_key(KEY_F5)
+				assert(game.plaza.visible)
+				game.plaza.tabs.current_tab = 2
+				game.plaza.entry.text_submitted.emit("Pronto "+game.profile.name)
+				chat_sent = true
+			var mate = "Mago" if game.profile.name=="Guerreiro" else "Guerreiro"
+			if ("Pronto "+mate) in game.plaza.lines.text:
+				press_key(KEY_F5)
+				assert(not game.plaza.visible and game.auto_combat)
+				chat_checked = true
+				print("Grupo na Cripta verificado ",game.profile.name)
 		rooms[game.dungeon_stage] = true
 		if game.dungeon_stage == 3:
 			phases[game.dungeon_boss_phase] = true
@@ -97,7 +144,7 @@ func _process(_delta):
 			quit(1)
 			return false
 		print("Cripta ",game.profile.get("combat_class"),rooms,phases)
-		quit(0 if rooms.size() == 4 and phases.has(1) and phases.has(2) and phases.has(3) else 1)
+		quit(0 if (not OS.has_environment("TEST_DUO") or chat_checked) and rooms.size() == 4 and phases.has(1) and phases.has(2) and phases.has(3) else 1)
 	return false
 
 var plaza_stage := 0
@@ -166,6 +213,55 @@ func plaza_test():
 			press_key(KEY_Y)
 		6:
 			if not game.ground_items.is_empty() or game.profile.inventory.get("Pele de lobo",0)!=1: return
+			press_key(KEY_F9)
+			assert(game.social.visible)
+		7:
+			if game.social.details.get("role","") != "Fundador": return
+			assert(not game.social.buttons.invite.disabled and game.social.buttons.leave.disabled)
+			assert(game.social.size.x + game.social.position.x <= 960)
+			assert(game.social.size.y + game.social.position.y <= 640)
+			press_key(KEY_F9)
+			assert(not game.social.visible)
+			print("F9 verificado")
 			print("Praça aprovada · ",game.SMITH_RECIPES.size()," receitas · chat · guilda · atributos · chão")
 			quit(0)
 	plaza_stage += 1
+
+var map_stage := 0
+
+func map_test():
+	var trail = game.trail
+	match map_stage:
+		0,3:
+			var key = "travel:vale" if map_stage==0 else "travel:serra"
+			if not game.profile.options.has(key): return
+			game.ledger.show()
+			game._refresh_journal()
+			for button in game.chapters.get_children():
+				if button is Button and button.text==game.profile.options[key]:
+					button.pressed.emit()
+					map_stage+=1
+					return
+		1,4:
+			if trail.region=="": return
+			assert(not game.ledger.visible)
+			assert(trail.at==Vector2i(0,4))
+			assert(not trail.path_to(trail.GOAL).is_empty())
+			if map_stage==1:
+				press_key(KEY_E)
+			else:
+				var click := InputEventMouseButton.new()
+				click.pressed=true
+				click.button_index=MOUSE_BUTTON_LEFT
+				click.position=trail.MINI+Vector2(123,9)
+				game._input(click)
+			map_stage+=1
+		2,5:
+			if trail.at!=trail.GOAL or trail.feet!=trail.target: return
+			print("Destino ",trail.region," ",trail.at)
+			press_key(KEY_E)
+			map_stage+=1
+		6:
+			if trail.region!="": return
+			print("Regresso ",game.profile.journal)
+			quit(0 if game.profile.inventory.get("Resina lunar")==1 and game.profile.inventory.get("Cristal sonoro")==1 and "Reputação 25" in game.profile.journal else 1)

@@ -65,3 +65,16 @@ class Launcher(unittest.TestCase):
             env = run.call_args.kwargs['env']
             self.assertEqual(env['GODOT_EXE'],'godot.exe')
             self.assertEqual(launcher.inspect(Path(env['TRONO_DATA_DIR'])/launcher.FILE,'ContaAntiga'),1)
+
+    def test_isolated_trial(self):
+        previous = launcher.recover(self.old,self.base,'ContaAntiga')
+        current = self.base/'ensaio-1.1.0.8.10'
+        with patch.object(launcher,'sources',return_value=[previous/launcher.FILE]),patch('builtins.input',side_effect=['ContaAntiga','1']):
+            trial = launcher.choose(self.base,current)
+        self.assertNotEqual(previous,trial)
+        with closing(sqlite3.connect(trial/launcher.FILE)) as db, db:
+            db.execute("UPDATE characters SET data='changed'")
+        with patch.object(launcher,'sources',return_value=[trial/launcher.FILE]),patch('builtins.input',side_effect=['ContaAntiga','1']):
+            self.assertEqual(launcher.choose(self.base,current),trial)
+        with closing(launcher.readonly(previous/launcher.FILE)) as db:
+            self.assertEqual(db.execute('SELECT data FROM characters').fetchone()[0],'{}')

@@ -1,6 +1,10 @@
-# Roteiro 1.1.0.8.9
+# Roteiro 1.1.0.8.11
 
-[Ensaio da praça](MVP_1_1_0_8_9.md). Validar os visuais e a coleta com dois clientes Windows. Depois, avaliar convites de guilda, cargos, contatos e bloqueio no chat.
+[Expedições](MVP_1_1_0_8_11.md) no Vale das Brumas e Serra do Eco. Próximas opções incluem interiores do moinho e campanário e objetivos cooperativos por facção.
+
+# Roteiro 1.1.0.8.10
+
+[Ensaio social](MVP_1_1_0_8_10.md). Conferir as cópias recuperadas no Windows, validar convites com dois PCs e testar a continuidade em condições reais de rede. Propostas seguintes incluem lista de membros da guilda, nova missão por facção e grupos maiores.
 
 [Ensaio 1.1.0.8.8](MVP_1_1_0_8_8.md) com histórico, missões de facção e retomada. Priorizar partidas reais por classe, quedas em dupla e validação em dois PCs antes de ampliar grupos.
 

@@ -8,11 +8,117 @@ Leia este prompt, confira a revisão atual, o diff local e os documentos mais re
 
 Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou tentativa com falha, gere uma versão integral atualizada deste prompt. Mantenha estas instruções. Atualize data, revisão, entregas, evidências, testes executados e pendentes, melhorias, novas funcionalidades e próximo passo. Mova itens resolvidos para o histórico resumido. Diferencie código encontrado, comportamento observado e sugestões. Grave em PROMPT_PROJETO.md e entregue o link com um resumo das mudanças. Sem escrita, devolva o prompt completo para copiar. Não publique sem autorização. Ao preparar um MVP, siga docs/FLUXO_PUBLICACAO_MVP.md e confirme o commit remoto antes de anunciar publicação.
 
-## Referência de trabalho em 13/12/2026
+## Referência de trabalho em 19/12/2026
 
-Trabalhe na branch integracao/mvp-1.1.0.8.9, iniciada em 4d73bd9 (1.1.0.8.8). A base publicada anterior é o commit 80b5b99 da [branch integracao/mvp-1.1.0.8.7](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.7). Confirme o HEAD remoto antes de alterar o projeto. A base é a versão 1.1.0.8.6 com vestuário e Marcas de Valedouro (0456c08). A integração 9ed2052 aproveitou recursos da main paralela (a289b2e). A revisão seguinte incorpora a correção dos guardiões e o seletor de Godot. Preserve as duas branches anteriores e nunca substitua a base SQLite pela da main paralela.
+Continue na branch local integracao/mvp-1.1.0.8.12 baseada em b9727da (1.1.0.8.11). A referência publicada continua [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111 confirmado. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
 
-Consulte README.md, docs/MVP_1_1_0_8_9.md e docs/FLUXO_PUBLICACAO_MVP.md. O ZIP permite jogar. Para atualizar e publicar em dois PCs, use clones Git da mesma branch. Dados, contas e backups permanecem locais. Faça backup antes de atualizar e valide em TRONO_DATA_DIR temporário.
+Consulte docs/MVP_1_1_0_8_12.md e LEIA_LOGIN.txt. O ZIP cumulativo vai sobre uma cópia da 1.1.0.8.9 publicada, da 1.1.0.8.10 ou da 1.1.0.8.11. Inicie TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. Crie uma cópia da conta antiga uma vez e volte por CONTINUAR em recuperados-1.1.0.8.12. Enter sem utilizador abre ensaio-1.1.0.8.12.
+
+## 1.1.0.8.12 · Sinos em uníssono
+
+V em Valedouro permite explorar livremente o Vale e a Serra. WASD, E nas portas e portais, Espaço para combate e R para ritual. Lina e Oren são extensões narrativas de Halen e Elira. Há duas salas acessíveis, dois tipos de criatura comum com variantes, dois chefes e duas armaduras com visuais próprios e ícones reaproveitados. Os encontros são individuais e reativos. O ritual concede 80 ouro por parceiro uma vez por região. O servidor guarda etapas e prémios em chronicle. Posição e vida dos adversários reiniciam ao sair. Preservar F4 e os requisitos de reputação.
+
+Passaram 58 testes Python da raiz e 3 do servidor, agora também no Windows (ver as secções de 19/12/2026). TEST_FIELD validou V, deslocamento via socket e regresso no Godot 4.7.2. TEST_MAPS entregou as duas trilhas. A revisão de seis capturas levou à correção do golem sobre uma casa. Teste de caminhos verifica portas, alvos e portais. Dois clientes simulados validaram as caças com posições preparadas, o ritual e a prevenção de prémio duplicado.
+
+Antes de publicar, testar no Windows com duas janelas, contas copiadas, equipamento das três classes, reconexão e equilíbrio dos chefes. Pedir confirmação explícita. Próximas melhorias propostas são animações próprias, ícones exclusivos, caminhos que contornem obstáculos, mais interiores e combate cooperativo partilhado. Confirmar interesse antes de mudar a campanha.
+
+## Testes no Windows · 19/12/2026
+
+Cópia local em C:\Projects\TronoFragmentado, sem pasta .git: confirme a revisão antes de comparar com a branch. O Godot 4.7.2 incluído na pasta é a versão do projeto. O Godot 4.8 global em C:\Games não deve abrir o cliente sem migração aprovada.
+
+Código encontrado: oito blocos `with sqlite3.connect(...) as db:` em server/main.py (save_world, load_world, prepare_storage, character_name_exists) e tests/test_game.py. Esse padrão confirma a transação mas não fecha a conexão. Comportamento observado no Windows 11 com Python 3.12.10: 18 erros em test_game.py com WinError 32 ao apagar a pasta temporária com o SQLite ainda aberto; no Linux isso não aparecia. Correção: `with closing(sqlite3.connect(...)) as db, db:`, a mesma forma do resto do servidor. Mantém commit e rollback, fecha o ficheiro e não altera esquema, dados nem jogabilidade.
+
+Resultado: 54 testes da raiz e 3 do servidor passam no Windows. test_health passou com o servidor uvicorn local em 127.0.0.1:8000 e TRONO_DATA_DIR temporário. Os bancos dos jogadores não foram abertos. O módulo websockets não está instalado neste PC; os testes não precisaram dele. Não houve teste no Godot porque o cliente não mudou.
+
+## Teste com três perfis de jogador · 19/12/2026
+
+O usuário autorizou seguir as recomendações do assistente sem nova confirmação. Publicar, usar dados reais de jogadores e mudar o equilíbrio continuam a exigir autorização.
+
+tests/playtest_perfis.py liga três clientes WebSocket a um uvicorn local com TRONO_DATA_DIR temporário. Cria as contas novato01, speedrunner e domingueira. Iniciante: Guerreiro que anda em linha reta, ataca sem alvo e não bebe poções. Pró: Arqueiro com rota BFS sobre a geometria do servidor, que sonda trapaças. Casual: Mago com duas sessões curtas e reconexão por token. Os bancos reais não foram usados.
+
+Bugs encontrados e corrigidos em server/main.py:
+1. Entrada simultânea: os heróis nasciam todos em (480,360), porque o modelo guardava o ponto livre do momento da ligação, antes do login. Como blocked() trata jogadores como sólidos, ficavam presos uns nos outros. Na primeira rodada, iniciante e casual não saíram do ponto inicial. Correção: free_spawn() ao criar ou selecionar o herói, e move_with_obstacles() ignora entidades enquanto o herói já estiver sobreposto.
+2. Velocidade: cada mensagem move andava 14 px sem limite de ritmo. Correção: accept_move(), um balde de fichas a 20/s com rajada de 4; mensagens de paragem não gastam fichas. Medida sustentada: cliente normal ~230 px/s, cliente a ~500 msg/s ~285-308 px/s. Antes não havia teto.
+3. Loja: o Arqueiro e o Mago compravam a Espada de ferro (exclusiva do Guerreiro) e perdiam 65 de ouro. O cliente mostra a mesma lista a todas as classes. Correção: o servidor recusa a compra com aviso.
+
+Testes novos em test_game.py: test_simultaneous_spawn_can_move, test_move_rate_limited, test_buy_other_class_item_refused. Passam 57 testes da raiz (test_health com servidor) e 3 do servidor. O cliente Godot não mudou e não foi executado. Confirme o movimento no Windows a 30, 60 e 144 FPS.
+
+Observações sem mudança (equilíbrio, aguardam decisão):
+- O Arqueiro a fugir em círculo venceu o Guardião da Ruína (420 HP) no nível 2-3 com 1-3 poções, sem arma e sem morrer. O alcance de 150 supera o pulso de 92.
+- Todos os heróis novos começam com 100 de ouro. A arma inicial do Arqueiro e do Mago custa 180, a do Guerreiro 65, e a tecla 4 exige arma.
+- Ninguém morreu nos lobos, nem o iniciante sem poções.
+- A posição não é salva: cada login começa na praça.
+- Andar em linha reta prende o herói em casas, por exemplo em (670,287) e (251,598). Isto reforça a prioridade dos caminhos que contornam obstáculos.
+
+Próximo passo recomendado na altura: navegação por clique e seta com rotas que contornem casas, rio e cercas, usando a mesma geometria do servidor (feito, ver abaixo).
+
+## Navegação, encaixes de equipamento e fluidez · 19/12/2026
+
+Pedido do usuário: seguir as recomendações sem perguntar, exceto para publicar. Correr os três jogadores de teste após cada mudança. Melhorar os gráficos dos personagens e dos itens com arte definida em texto, mantendo o mesmo layout. Corrigir os encaixes de equipamento, os movimentos e a fluidez.
+
+Entregas no cliente:
+1. client/scripts/adventure.gd: clique para andar no Vale e na Serra. AStarGrid2D de 20 px usa o mesmo walkable() do servidor. A rota é desenhada em pontos e replaneada após 0,8 s parada. Esc ou WASD cancelam. A seta de objetivo segue a rota. Valedouro já tinha clique com A*.
+2. Encaixes: client/scripts/hero_rig.gd é gerado por tools/encaixes/medir_maos.py a partir de hero_unarmed_detailed.png. Mão da arma e mão do escudo por direção e quadro. Frente e costas são medidas pelos píxeis de pele. Os perfis são medidos à mão sobre o atlas ampliado, porque o cinto engana o detector. main.gd usa esses pontos em _draw_equipped_hero. A armadura de placas usa o encaixe próprio somado ao movimento da mão de cada quadro.
+3. Ciclo de passada [1,2,3,2] em vez de 1-2-3 a saltar. Nos perfis, a espada inclina para a frente (0,42 rad + golpe), o arco e o cajado avançam 7 px, e o escudo fica atrás do corpo em costas e perfis. A aljava balança com o passo.
+4. Fluidez: _track_actor guarda uma posição desenhada que desliza até à posição do servidor (240 px/s mínimo, salto direto acima de 96 px). Heróis e monstros deixam de saltar 14 px por mensagem.
+
+Arte em texto (comportamento observado e decisão): tools/arte_texto tem heróis (herois.py) e 71 ícones (itens.py) desenhados como grelhas de letras com paleta. Comparados lado a lado no tamanho do jogo (62×74 e 64×64), os originais pintados eram claramente mais detalhados. Os originais foram mantidos e conferidos byte a byte. As cópias de segurança estão em tools/arte_texto/originais, fora do cliente: dentro de client/assets elas faziam verificar_cliente.gd falhar ("No loader found"), porque o verificador carrega todos os PNG, mesmo os que estão numa pasta com .gdignore. gerar.py grava só esboços numa pasta indicada e nunca no cliente.
+
+Testes:
+- tests/test_game.py ganhou test_every_item_equips_for_its_classes. Cada classe tenta equipar e retirar os 46 itens: equipa os seus, recusa os de outra classe sem perder o item, e usa a poção pequena e a de mana. Os 46 itens têm ícone no cliente.
+- Resultado: 58 testes da raiz passam (test_health com servidor local).
+- Godot 4.7.2 no Windows: o cenário padrão das 3 classes, TEST_FIELD, TEST_FIELD_NAV (chega ao Moinho a partir do portal) e TEST_MAPS saem com 0, sem SCRIPT ERROR. tests/equip_gallery.gd capta 5 conjuntos × 4 direções × 4 quadros para rever os encaixes (REVIEW_DIR).
+- Correção no harness tests/play.py: no Windows o Godot ignora XDG_DATA_HOME, por isso os três clientes partilhavam a sessão gravada. O Arqueiro retomava o token de outra conta e ficava na escolha de herói. Agora cada cliente recebe TRONO_DATA_DIR próprio, que é a chave do ficheiro de sessão.
+- Três perfis após as mudanças: iniciante nível 2, missão dos lobos concluída, preso em (351,638) a andar em linha reta. Pró nível 4, lobos e floresta concluídas. Casual nível 2. Sem tracebacks no servidor.
+
+Pendentes: rever no jogo, com janela, a 30, 60 e 144 FPS. Decidir o equilíbrio listado acima. Os bots andam em linha reta e não usam o clique, que é exclusivo do cliente.
+
+## Equipamento igual ao inventário e ruínas · 19/12/2026
+
+Relato do usuário: o herói equipava bem, mas o corpo não mostrava o item do inventário. Exemplo: ícone roxo, corpo verde. As ruínas tinham duas imagens, uma em pixel art e outra em 2D simples. O usuário pediu para verificar os outros personagens e depois autorizou publicar.
+
+Código encontrado: armas, escudos, aljavas e orbes já desenhavam o ícone exato. As armaduras eram pintadas por worn_outfits.gd com cores escolhidas à mão, diferentes dos ícones. Exemplos: Colete do Explorador verde em vez de couro laranja, Bastião e Couraça da Guarda vermelhos em vez de azul e ouro, Placas reais vermelhas em vez de azul. Os trajes completos do Sino Partido usavam hero_warrior.png (aço e capa azul) e hero_archer.png (capuz verde), mas os ícones são roxos. Colete do Salgueiro e Couraça do Eco reaproveitavam os ícones do Batedor e do Bastião.
+
+Correções:
+1. worn_outfits.gd: as cores de cada armadura saem da quantização dos píxeis do próprio ícone. O painel inferior das placas usa o material da peça.
+2. tools/encaixes/recolorir_trajes.py gera hero_warrior_sino.png (placas magenta, capa roxa, ouro) e hero_archer_sino.png (capuz roxo). main.gd usa estas versões. Os originais ficam na pasta.
+3. O mesmo script gera os ícones próprios colete_do_salgueiro.png (verde) e couraca_do_eco.png (roxo e prata). O corpo usa as cores desses ícones.
+4. A Fronteira Antiga mantém só forest_ruins (pixel art). _draw_forest_arch, o portal vetorial desenhado por cima, foi removido. Não tinha colisão.
+5. Verificação dos outros personagens: Valedouro, expedições, cripta e jogadores remotos usam a mesma função _draw_equipped_hero. Monstros e NPCs têm um só sprite. As sobreposições antigas de lâminas (_draw_*_overlay) não são chamadas.
+
+Testes: verificar_cliente.gd carrega 184 recursos e sai com 0. 58 testes da raiz passam. O cenário padrão das 3 classes, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis: iniciante nível 2, pró nível 4 com lobos e floresta, casual nível 2, sem tracebacks no servidor. Revisão visual: GALLERY=armaduras tests/equip_gallery.gd mostra cada ícone ao lado do corpo de frente, costas e perfil. SPOT=x,y tests/world_capture.gd capta um ponto do mapa.
+
+Publicação autorizada pelo usuário: branch nova integracao/mvp-1.1.0.8.12 criada a partir de integracao/mvp-1.1.0.8.9, num clone separado. main e as branches anteriores não foram alteradas.
+
+## Histórico 1.1.0.8.11 · Mapas de expedição
+
+Após Q001–Q003, F4 abre o Vale das Brumas aos 10 de reputação e a Serra do Eco aos 15. Os mapas de 1800 × 1160 substituem a visualização principal em texto e preservam o percurso tático 7 × 5 e a célula salva. WASD, setas, clique, minimapa ou E para seguir. E no destino entrega o recurso, concede 5 de reputação e regressa. F4 para abandonar. Os edifícios são exteriores sem combate ou interiores. Os monstros de Valedouro não visam jogadores em expedição.
+
+Recursos e missões de Halen e Elira continuam como na história original. Moinho, salgueiro, chalés, campanário, paisagem de neve e textos ambientais são interpretações visuais novas. As seis ilustrações novas seguem as casas pixel art de Valedouro. O index.html é um atlas offline separado com panoramas do Godot e rotas pelo grafo do servidor.
+
+## Evidências e próximos passos
+
+Passaram 52 testes Python da raiz e 3 do servidor. No Godot, TEST_MAPS completou ambos os caminhos com uma resina, um cristal e reputação de 15 para 25. TEST_BOARD preservou a campanha até Paladino. Corrigidos o deslocamento das sombras e a espera do teste pela confirmação do servidor. Atlas verificado no Chromium em 390 e 1280 pixels com duas rotas de 10 passos e ampliação.
+
+Validar no Windows a retomada no meio da viagem, a primeira carga, as combinações de roupa e a presença de dois clientes simultâneos nos mapas. Moinho, campanário e ritual implementados na .12. Não alterar valores de equilíbrio sem medições reais.
+
+## Entregas da 1.1.0.8.10
+
+- F9 fora da Cripta abre o painel social. Contactos e bloqueios persistem por herói. Atualizar consulta a presença. O bloqueio silencia os dois sentidos nos canais Mundial, Grupo e Amigo. Cada lista admite até 50 nomes.
+- F6 mantém a fundação perto de Mira. Em F9, fundadores e oficiais convidam heróis online. O convite dura dois minutos e exige que o emissor continue ligado e autorizado. Só o fundador promove e rebaixa. Membros e oficiais podem sair. Fundadores anteriores mantêm o cargo.
+- As cópias recuperadas das versões antigas são origens para importação no novo iniciador. Não há fusão automática de bancos.
+
+## Evidências e limites
+
+Passaram 51 testes Python da raiz e 3 do servidor. Foram exercitados a expiração do token na reconexão, o login subsequente, a persistência após reabrir a cópia, a coleta concorrente única após reinicializar o banco, as permissões e o bloqueio no chat. As contas e os dados de teste eram descartáveis.
+
+Godot 4.7.2 em Linux aprovou os cenários TEST_PLAZA, TEST_DUO e TEST_RECONNECT. F9 abriu com permissões de fundador. Dois clientes trocaram mensagens no Grupo durante a Cripta e completaram quatro salas. A queda TCP permitiu ao Guerreiro retomar na sala 2. A primeira tela virtual estava indisponível. A captura em nova tela virtual confirmou o painel em 960 × 640 com dados demonstrativos.
+
+## Próximas prioridades
+
+1. Confirmar no Windows que CONTINUAR mantém o novo progresso e a base anterior intacta. Verificar leitura do histórico longo, marcha, trajes mistos, chat e foco do teclado em combate.
+2. Em dois PCs, validar cópias de segurança, convites, perda física de rede em dupla e reinício completo do servidor com objetos no chão. Medir partidas reais com habilidades antes de ajustar o equilíbrio.
+3. Avaliar uma lista completa da guilda com membros offline, mais um capítulo por facção e grupos maiores. Antes de acesso público, revisar TLS, moderação, limites e carga.
 
 ## Entregas
 
@@ -33,7 +139,7 @@ Passaram 39 testes Python da raiz e 3 de navegação do servidor. Cobrem as duas
 
 Passaram quatro modos Godot 4.7.2 sem interface gráfica no Linux com personagens preparados. F4 chegou a Paladino e abriu o histórico. As três classes venceram individualmente e Guerreiro e Mago venceram em dupla. Após interrupção TCP entre a gravação da sala 1 e a resposta, o Guerreiro retomou a sala 2 em nova conexão.
 
-## Versão de trabalho 1.1.0.8.9 · 13/12/2026
+## Histórico da versão publicada 1.1.0.8.9 · 13/12/2026
 
 O usuário confirmou os testes e autorizou publicar a 1.1.0.8.9 com a correção de login a8d46a4 em branch própria. Preservar main e versões anteriores. Use um clone novo da branch ou extraia o ZIP completo em uma pasta nova e execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. O ensaio tem pasta própria. Veja docs/MVP_1_1_0_8_9.md.
 
@@ -49,24 +155,19 @@ A base passou em 42 testes. Antes de implementar, os três casos novos detectara
 
 Passaram 42 testes Python da raiz e 3 de navegação do servidor com dados descartáveis. Incluem privacidade dos canais em três conexões, nome de guilda duplicado, distância de coleta, preservação do equipamento e progressão nas três classes. Passaram cinco cenários Godot 4.7.2 Linux, praça, campanha, reconexão, Cripta solo e dupla. Praça e campanha repetidas após os últimos ajustes visuais. O Chromium bloqueou a navegação file local no ambiente. O HTML carregado diretamente em memória passou em 390 e 1366 pixels, navegação, zoom e carregamento das 22 imagens.
 
-## Próximas prioridades
 
-1. Conferir no Windows o iniciador, o chat durante combate, a leitura do histórico longo, a marcha e as combinações de itens fora do conjunto do Sino Partido.
-2. Em dois PCs, validar backups separados, queda física de rede em dupla, expiração da sessão, reinício com itens no chão e coletas concorrentes. Medir partidas reais por classe com habilidades antes de ajustar o equilíbrio.
-3. Propostas futuras incluem convites e cargos de guilda, contatos, bloqueio no chat, novo capítulo por facção e grupos maiores. Antes de acesso público, rever limites, moderação, TLS e carga.
+## Recuperação de contas da 1.1.0.8.9
 
-## Verificação da entrega
+A correção a8d46a4, incluída em 7fb9111, passou em 49 testes. O localizador procura o utilizador em bases e backups locais em modo de leitura. O Godot separa sessões por pasta e mostra os personagens após login. A senha é digitada apenas no cliente. Nunca solicite bancos ou credenciais para diagnóstico. Não associe automaticamente personagens sem vínculo.
 
-Revisão local de código 443b483. A atualização de 27 arquivos sobre 4d73bd9 passou no teste de integridade e reproduziu todos os arquivos rastreados byte a byte. Dois clones locais avançaram com bancos sintéticos e backups independentes íntegros. O teste não usou PCs físicos.
+## Verificação do pacote em 14/12/2026
 
-## Correção de login da 1.1.0.8.9 · 13/12/2026
+Revisão de código 70820d0. O ZIP de 20 arquivos aplicado em 7fb9111 reproduziu todos os arquivos rastreados byte a byte. Dois clones locais avançaram com bancos sintéticos e backups distintos íntegros. A validação em PCs físicos permanece pendente.
 
-Base 36f42b1. O usuário informou credenciais inválidas pelos dois atalhos. Ambos apontavam para o mesmo ensaio separado das versões anteriores. Reproduzida a rejeição no banco vazio. A causa no PC do usuário ainda precisa ser confirmada. Não assumir perda de dados nem redefinir a senha.
+## Verificação do pacote 1.1.0.8.11
 
-Aplicar Correcao_Login_1.1.0.8.9.zip sobre a 1.1.0.8.9. Consultar LEIA_LOGIN.txt. O localizador procura o usuário nos bancos locais e backups em modo de leitura. TESTAR_MVP e ESCOLHER_GODOT permitem criar cópia independente em recuperados ou continuar na existente. Enter sem nome usa a pasta de ensaio do atalho. O Godot separa sessões por pasta e mostra os personagens após autenticação. Bancos legados sem vínculo não são associados automaticamente.
+Revisão de código cafd270. Os 30 arquivos do ZIP aplicados a 7fb9111 ou 865bf8f reproduziram todos os arquivos rastreados byte a byte. Dois clones locais preservaram os backups distintos. Sem publicação.
 
-A primeira suíte revelou que faltava uri=True na conexão SQLite de leitura. Corrigido e retestado. Passaram 46 testes da raiz e 3 de navegação. Os quatro novos cobrem conta no banco anterior, senha correta e incorreta, vínculo, sessão separada, origem intacta, caminhos acentuados, cancelamento e ambiente do iniciador simulado. Godot aprovou praça e reconexão na sala 2 com seletor visível. ZIP de 13 arquivos conferido após extração, sem bancos. Próxima prioridade é confirmar CONTINUAR na mesma cópia após reabrir no Windows. Se falhar, solicitar apenas a mensagem e contagem de personagens, sem senha ou banco. A autorização recebida vale apenas para esta entrega.
+## Verificação do pacote 1.1.0.8.12
 
-## Publicação aprovada em 13/12/2026
-
-Os 49 testes Python passaram novamente com dados temporários. Código aprovado em a8d46a4, com atualização apenas de documentação após esse commit. Consulte a [branch da versão](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9) e LEIA_LOGIN.txt.
+Código c98b71a. A atualização cumulativa de 41 arquivos reproduziu os arquivos rastreados sobre 7fb9111, 865bf8f e b9727da. Em cada base dois clones preservaram dados sintéticos e backups SQLite. ZIP completo íntegro. Galeria separada expedicoes/index.html com oito imagens incorporadas. O Chromium bloqueou a abertura direta file:// no ambiente de ensaio. A renderização do conteúdo HTML em 390 e 1280 pixels carregou todas as imagens sem transbordamento horizontal. Publicação pendente de autorização específica.

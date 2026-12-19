@@ -1,3 +1,5 @@
+Versão de ensaio 1.1.0.8.12 — use TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. As cópias novas ficam em recuperados-1.1.0.8.12. Veja docs/MVP_1_1_0_8_12.md. As instruções abaixo são da versão anterior.
+
 Crónicas do Trono Fragmentado • correção de login para 1.1.0.8.9
 
 1. Feche jogo e servidor. Extraia o ZIP sobre a pasta da versão 1.1.0.8.9, ao lado de client e server. Substitua os arquivos de código. Não apague pastas anteriores.

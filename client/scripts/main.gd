@@ -68,6 +68,8 @@ var official_item_icons := {
 	"Couraca da Guarda": preload("res://assets/icones/itens/armaduras/couraca_da_guarda.png"),
 	"Armadura de placas reais": preload("res://assets/icones/itens/armaduras/armadura_de_placas_reais.png"),
 	"Armadura do Sino Partido": preload("res://assets/icones/itens/armaduras/armadura_do_sino_partido.png"),
+	"Colete do Salgueiro": preload("res://assets/icones/itens/vestimentas_arqueiro/colete_do_salgueiro.png"),
+	"Couraça do Eco": preload("res://assets/icones/itens/armaduras/couraca_do_eco.png"),
 	"Armadura do Bastião": preload("res://assets/icones/itens/armaduras/armadura_do_bastiao.png"),
 	"Machado de lenhador": preload("res://assets/icones/itens/ferramentas/machado_de_lenhador.png"),
 	"Machado de aco": preload("res://assets/icones/itens/ferramentas/machado_de_aco.png"),
@@ -456,6 +458,10 @@ const CRYPT_ATTACK_DURATION := 0.42
 
 const ACTOR_WALK_EPS := 0.6
 const ACTOR_ANIM_SPEED := 8.0
+const ACTOR_GLIDE_SPEED := 240.0
+const ACTOR_SNAP_DISTANCE := 96.0
+# Passo A, passagem, passo B, passagem: o ciclo volta pela pose de passagem sem saltar.
+const WALK_CYCLE := [1, 2, 3, 2]
 
 func _facing_from_vector(direction: Vector2, fallback: String) -> String:
 	if absf(direction.x) > absf(direction.y):
@@ -467,8 +473,16 @@ func _facing_from_vector(direction: Vector2, fallback: String) -> String:
 func _track_actor(actor_key: String, world_pos: Vector2, delta: float, fallback_facing: String = "down") -> void:
 	var state: Dictionary = actor_motion.get(actor_key, {})
 	if state.is_empty():
-		actor_motion[actor_key] = {"pos":world_pos, "facing":fallback_facing, "moving":false, "clock":0.0, "motion_hold":0.0}
+		actor_motion[actor_key] = {"pos":world_pos, "draw":world_pos, "facing":fallback_facing, "moving":false, "clock":0.0, "motion_hold":0.0}
 		return
+	# The server moves heroes in 14 px steps; the drawn position glides between them.
+	var drawn: Vector2 = state.get("draw", world_pos)
+	var gap := world_pos.distance_to(drawn)
+	if gap > ACTOR_SNAP_DISTANCE:
+		drawn = world_pos
+	else:
+		drawn = drawn.move_toward(world_pos, maxf(ACTOR_GLIDE_SPEED * delta, gap * clampf(delta * 12.0, 0.0, 1.0)))
+	state["draw"] = drawn
 	var old_pos: Vector2 = state["pos"]
 	var displacement := world_pos - old_pos
 	var motion_hold: float = maxf(0.0, float(state.get("motion_hold", 0.0)) - delta)
@@ -1005,8 +1019,10 @@ func _nav_direction(delta: float) -> Vector2:
 const SPRITE_W := 96
 const SPRITE_H := 112
 var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
-const ARCHER_SUIT := preload("res://assets/visual110/hero_archer.png")
-const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior.png")
+# Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
+const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
+const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
+const HeroRig := preload("res://scripts/hero_rig.gd")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
 var district_terrain: Array[Texture2D] = [
 	preload("res://assets/visual110/terrain_0.png"),
@@ -1216,13 +1232,24 @@ func _navigate_paged_panel(direction: int) -> bool:
 	queue_redraw()
 	return true
 
+var field := preload("res://scripts/adventure.gd").new()
+var trail := preload("res://scripts/expedition.gd").new()
+
 func _input(event: InputEvent) -> void:
+	if social.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F9]:
+			social.hide()
+			get_viewport().set_input_as_handled()
+		return
 	if plaza.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F5,KEY_F6]:
 			plaza.hide()
 			get_viewport().set_input_as_handled()
 		return
 	if ledger.visible or confirm_action.visible:
+		return
+	if trail.region!="" and login_authorized:
+		(trail if field.data.is_empty() else field).input(self,event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		steady_warnings = not steady_warnings
@@ -1244,9 +1271,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if not name_input.visible and not saved_hero_picker.visible and not inventory_search_active and not sell_confirm_open and profile.get("name","") != "":
 		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_F9 and not dungeon_active:
+				social.open()
+				get_viewport().set_input_as_handled()
+				return
 			if event.keycode == KEY_F5 or (event.keycode == KEY_F6 and not dungeon_active):
 				_open_chat(event.keycode == KEY_F6)
 				get_viewport().set_input_as_handled()
+				return
+			if event.keycode == KEY_V and not dungeon_active:
+				_plaza_send({"type":"adventure","action":"enter"})
 				return
 			if event.keycode == KEY_Y and not dungeon_active:
 				_plaza_send({"type":"pickup"})
@@ -1826,6 +1860,8 @@ const EQUIPMENT_COMPARE := {
 	"Lamina da Aurora de Valedouro": {"slot":"weapon", "attack":44, "defense":0, "price":0},
 	"Arco da Bruma Antiga": {"slot":"weapon", "attack":42, "defense":0, "price":0},
 	"Cajado do Firmamento": {"slot":"weapon", "attack":41, "defense":0, "price":0},
+	"Colete do Salgueiro": {"slot":"armor","attack":0,"defense":26,"price":0},
+	"Couraça do Eco": {"slot":"armor","attack":0,"defense":32,"price":0},
 	"Armadura do Bastião": {"slot":"armor", "attack":0, "defense":40, "price":0},
 	"Colete da Sombra Verde": {"slot":"armor", "attack":0, "defense":30, "price":0},
 	"Manto das Estrelas": {"slot":"armor", "attack":0, "defense":25, "price":0},
@@ -2129,6 +2165,7 @@ func _refresh_journal() -> void:
 func _journal_action(key: String) -> void:
 	socket.send_text(JSON.stringify({"type":"journal", "action":key}))
 
+var social := preload("res://scripts/social.gd").new()
 var plaza := preload("res://scripts/plaza.gd").new()
 var confirm_action := ConfirmationDialog.new()
 var pending_action := {}
@@ -2147,6 +2184,8 @@ func _confirm_packet(packet: Dictionary, description: String) -> void:
 	confirm_action.popup_centered()
 
 func _ready() -> void:
+	add_child(social)
+	social.submit.connect(_plaza_send)
 	add_child(plaza)
 	plaza.submit.connect(_plaza_send)
 	add_child(confirm_action)
@@ -2305,6 +2344,10 @@ func _process(delta: float) -> void:
 		if str(payload.get("type", "")).begins_with("auth_"):
 			print("[TRONO AUTH] evento=", payload.get("type", ""))
 		match payload.get("type", ""):
+			"social":
+				social.update_data(payload)
+				if not social.visible:
+					notice = str(payload.get("text",""))
 			"ground":
 				ground_items = payload.get("items",[])
 			"chat":
@@ -2365,6 +2408,7 @@ func _process(delta: float) -> void:
 					reconnect_hero = ""
 			"hero_selected":
 				plaza.clear_session()
+				social.clear_session()
 				# O servidor confirmou que os dados do personagem foram carregados.
 				remembered_hero = str(payload.get("name", ""))
 				saved_hero_picker.hide()
@@ -2400,8 +2444,12 @@ func _process(delta: float) -> void:
 				players.erase(payload.get("id", ""))
 			"monsters":
 				_set_monsters(payload.get("monsters", []))
+			"field":
+				field.target=field.point(payload.pos)
 			"profile":
 				profile = payload
+				field.sync(payload)
+				trail.sync(self,payload)
 				dungeon_active = bool(payload.get("dungeon_active", false))
 				if not dungeon_active:
 					dungeon_click_path.clear()
@@ -2599,6 +2647,8 @@ func _process(delta: float) -> void:
 			dungeon_click_path.clear()
 			dungeon_auto_route.clear()
 			profile = {}
+			field.sync({})
+			trail.sync(self,{})
 			show_dialog = false
 		login_reconnect_wait += delta
 		if login_reconnect_wait >= 2.0:
@@ -2609,6 +2659,7 @@ func _process(delta: float) -> void:
 	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		ledger.hide()
 		plaza.hide()
+		social.clear_session()
 		confirm_action.hide()
 		if login_panel != null and not login_panel.get_parent().visible:
 			login_feedback.text = "Ligacao interrompida. A tentar recuperar sessao..."
@@ -2616,15 +2667,19 @@ func _process(delta: float) -> void:
 		return
 	if login_panel != null and login_panel.get_parent().visible:
 		return
-	if plaza.visible or confirm_action.visible:
+	if social.visible or plaza.visible or confirm_action.visible:
 		queue_redraw()
 		return
-	if _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
+	if field.data.is_empty() and _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
 		ledger.visible = not ledger.visible
 	if dungeon_active:
 		ledger.hide()
 	if ledger.visible:
 		_refresh_journal()
+		queue_redraw()
+		return
+	if trail.region!="":
+		(trail if field.data.is_empty() else field).tick(self,delta)
 		queue_redraw()
 		return
 	if _pressed_once(KEY_T) and not name_input.visible:
@@ -2914,33 +2969,10 @@ func _draw_region_signs() -> void:
 		draw_rect(Rect2(at + Vector2(5, 5), Vector2(width-10, 24)), Color("634a34"))
 		draw_string(font, at + Vector2(11, 24), str(region_sign["label"]), HORIZONTAL_ALIGNMENT_LEFT, 204, 13, Color("ffe9ba"))
 
-func _draw_forest_arch() -> void:
-	# Portal de pedra e muralha arruinada, sem bloquear o trilho de terra.
-	var x := 1420.0
-	var y := 1040.0
-	for side in [0.0, 170.0]:
-		var at := Vector2(x+side, y)
-		draw_rect(Rect2(at, Vector2(39, 126)), Color("424d47"))
-		draw_rect(Rect2(at + Vector2(4, 4), Vector2(31, 116)), Color("92988b"))
-		for row in range(6):
-			draw_line(at+Vector2(4, 12+row*18), at+Vector2(35, 12+row*18), Color("5c6b63"), 2.0)
-			draw_line(at+Vector2(18 if row%2==0 else 25, 12+row*18), at+Vector2(18 if row%2==0 else 25, 30+row*18), Color("5c6b63"), 2.0)
-		for j in range(3):
-			draw_rect(Rect2(at+Vector2(j*13, -13), Vector2(12, 18)), Color("a4a899"))
-	# Raised lintel with broken battlements and dark central arch.
-	draw_rect(Rect2(x+32, y+3, 148, 25), Color("858c80"))
-	draw_rect(Rect2(x+44, y+8, 122, 15), Color("a4a99b"))
-	for j in range(8):
-		draw_rect(Rect2(x+35+j*18, y-10, 13, 16), Color("9da495"))
-	# Ivy and moss.
-	for j in range(12):
-		var xx := x + 7 + float(j%3)*12
-		var yy := y + 12 + float(j)*8
-		draw_circle(Vector2(xx, yy), 4.0, Color("476e47"))
-	# Small carved crest above the gateway.
-	draw_colored_polygon(PackedVector2Array([Vector2(x+98,y+5),Vector2(x+111,y+5),Vector2(x+108,y+19),Vector2(x+104,y+23),Vector2(x+100,y+19)]), Color("d6bc79"))
-
 func _draw() -> void:
+	if trail.region!="":
+		(trail if field.data.is_empty() else field).paint(self)
+		return
 	inventory_click_targets.clear()
 	shop_click_targets.clear()
 	crafting_click_targets.clear()
@@ -2952,7 +2984,7 @@ func _draw() -> void:
 			var tile_pos := Vector2(tile_x * 960.0, tile_y * 640.0)
 			draw_texture_rect(district_terrain[tile_y * 2 + tile_x], Rect2(tile_pos, Vector2(960, 640)), false)
 	_draw_forest()
-	_draw_forest_arch()
+	# A Fronteira Antiga usa só a arte em pixel (forest_ruins); o portal vetorial foi removido.
 	_draw_expansion_decor()
 	_draw_rune_outpost()
 	if nav_active:
@@ -3002,6 +3034,7 @@ func _draw() -> void:
 	drawables.append({"kind":"armazem", "y":BANK_KEEPER.y})
 	for id in players:
 		var p: Dictionary = players[id]
+		if not p.get("expedition",{}).is_empty(): continue
 		drawables.append({"kind":"player", "y":float(p.get("y",0)), "data":p, "id":id})
 	drawables.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
 	for entry in drawables:
@@ -3029,9 +3062,10 @@ func _draw() -> void:
 				_draw_bank_keeper()
 			"player":
 				var p: Dictionary = entry["data"]
-				var pos := Vector2(float(p.get("x",0)), float(p.get("y",0)))
+				var pos: Vector2 = actor_motion.get("p:" + str(entry["id"]), {}).get("draw", Vector2(float(p.get("x",0)), float(p.get("y",0))))
 				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false, p)
 	_draw_region_signs()
+	field.gates(self)
 	for drop in ground_items:
 		var at := Vector2(drop.x,drop.y)
 		var icon: Texture2D = official_item_icons.get(drop.item,visual_icons.get(drop.item))
@@ -3786,7 +3820,7 @@ func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	draw_rect(Rect2(0, 0, 960, 45), Color("172329", 0.96))
 	draw_line(Vector2(0, 44), Vector2(960, 44), Color("c69a5c"), 2)
-	draw_string(font, Vector2(16, 29), "TRONO FRAGMENTADO    /    F4 Campanha    F5 Chat%s    F6 Guilda    Y Recolher" % (" •" if not plaza.unread.is_empty() else ""), HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
+	draw_string(font, Vector2(16, 29), "TRONO FRAGMENTADO    /    F4 Campanha    F5 Chat%s    F6 Guilda    F9 Social    Y Recolher" % (" •" if not plaza.unread.is_empty() else ""), HORIZONTAL_ALIGNMENT_LEFT, 928, 17, Color("f1d5a0"))
 	# Painel fixo: indicadores, atalhos e mensagens ocupam linhas independentes.
 	# O mundo continua clicavel apenas acima de y=538; nao alterar limites de input.
 	draw_rect(Rect2(0, 538, 960, 102), Color("172329", 0.98))
@@ -3830,7 +3864,7 @@ func _sprite_direction(facing: String) -> int:
 func _draw_sprite(texture: Texture2D, pos: Vector2, direction: int, walking: bool, actor_key: String = "", sprite_scale: float = 1.0) -> void:
 	var state: Dictionary = actor_motion.get(actor_key, {})
 	var anim_clock: float = float(state.get("clock", animation_time))
-	var frame := (1 + int(anim_clock * ACTOR_ANIM_SPEED) % 3) if walking else 0
+	var frame: int = WALK_CYCLE[int(anim_clock * ACTOR_ANIM_SPEED) % 4] if walking else 0
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var bob := 1.5 * sin(anim_clock * 17.0) if walking else 0.0
 	var size := Vector2(72, 84) * sprite_scale
@@ -4017,22 +4051,16 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var progress := 1.0 - clampf(attack_left / 0.42, 0.0, 1.0)
 	var combat_class := str(appearance.get("combat_class", "Guerreiro"))
 	var swing := sin(progress * PI) if attack_left > 0.0 else 0.0
-	var frame := (1 + int(walk_clock * ACTOR_ANIM_SPEED) % 3) if moving else 0
+	var frame: int = WALK_CYCLE[int(walk_clock * ACTOR_ANIM_SPEED) % 4] if moving else 0
 	if attack_left > 0.0 and combat_class == "Guerreiro":
 		frame = 2 if swing > 0.55 else 0
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
 	var scale_to_cell := size / Vector2(SPRITE_W, SPRITE_H)
-	# Pontos de encaixe da mão direita, mão esquerda e torso em cada linha do atlas.
-	var weapon_hand: Vector2 = [Vector2(34, 60), Vector2(63, 60), Vector2(46, 60), Vector2(59, 60)][direction]
-	var offhand: Vector2 = [Vector2(62, 60), Vector2(33, 60), Vector2(37, 60), Vector2(50, 60)][direction]
+	# Encaixes medidos na arte (tools/encaixes/medir_maos.py): a arma segue a mão em cada quadro.
+	var weapon_hand: Vector2 = HeroRig.MAO_DIR[direction][frame]
+	var offhand: Vector2 = HeroRig.MAO_ESQ[direction][frame]
 	var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
-	var stride: float = [0.0, -4.0, 0.0, 4.0][frame]
-	match combat_class:
-		"Arqueiro": weapon_hand += forward * stride
-		"Mago": weapon_hand += forward * stride + Vector2(0, -6.0 * swing)
-		_: weapon_hand += forward * (stride + 8.0 * swing)
-	offhand -= forward * stride
 	var equipment: Dictionary = appearance.get("equipment", {})
 	var gear: Dictionary = appearance.get("gear_equipped", {})
 	var bow := str(equipment.get("weapon","")).begins_with("Arco")
@@ -4044,31 +4072,41 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		draw_texture_rect_region(ARCHER_SUIT,target,source)
 		return
 	if plate:
-		weapon_hand = [Vector2(31,60),Vector2(65,60),Vector2(37,60),Vector2(59,60)][direction]
-		weapon_hand += forward*(stride+8*swing)
-		offhand = [Vector2(65,61),Vector2(31,61),Vector2(36,60),Vector2(60,60)][direction]
-	if bow or staff:
-		weapon_hand = [Vector2(30,61),Vector2(66,61),Vector2(29,60),Vector2(67,60)][direction]
-		weapon_hand += forward*stride + Vector2(0,-4*swing)
-		if staff:
-			weapon_hand.x += -3 if direction in [0,2] else 3
+		# A armadura de placas é mais larga: encaixe próprio + o mesmo movimento da mão em cada quadro.
+		var step: Vector2 = HeroRig.MAO_DIR[direction][frame] - HeroRig.MAO_DIR[direction][0]
+		var step_off: Vector2 = HeroRig.MAO_ESQ[direction][frame] - HeroRig.MAO_ESQ[direction][0]
+		weapon_hand = [Vector2(31,60),Vector2(65,60),Vector2(37,60),Vector2(59,60)][direction] + step
+		offhand = [Vector2(65,61),Vector2(31,61),Vector2(36,60),Vector2(60,60)][direction] + step_off
+	match combat_class:
+		"Arqueiro": weapon_hand += Vector2(0, -2.0 * swing)
+		"Mago": weapon_hand += Vector2(0, -6.0 * swing)
+		_: weapon_hand += forward * 8.0 * swing
 	if quiver:
-		offhand = [Vector2(61,41),Vector2(50,49),Vector2(62,48),Vector2(34,48)][direction]
-	elif combat_class == "Mago":
-		offhand = [Vector2(67,54),Vector2(29,54),Vector2(32,56),Vector2(64,56)][direction]
+		# A aljava fica presa às costas e balança com o passo.
+		offhand = [Vector2(61,41),Vector2(50,49),Vector2(62,48),Vector2(34,48)][direction] + Vector2(0, 1.0 if frame in [1, 3] else 0.0)
 	var mirror_weapon := direction in [0, 2]
+	var side_view := direction >= 2
 	var tilt := -0.25 + 1.65 * swing
 	if combat_class == "Arqueiro":
 		tilt = 0.18
 	elif combat_class == "Mago":
 		tilt = 0.08 + 0.18 * swing
+	if side_view:
+		# De perfil a arma aponta para a frente, longe do rosto; arco e cajado vão à frente do corpo.
+		if bow or staff:
+			weapon_hand += forward * 7.0
+			tilt = 0.10 + (0.18 * swing if staff else 0.0)
+		else:
+			tilt = 0.42 + 1.1 * swing
+		# O escudo fica no braço de trás, a espreitar atrás do corpo.
+		offhand -= forward * 5.0
 	var angle := tilt * (-1.0 if mirror_weapon else 1.0)
 	var weapon_scale := Vector2(-scale_to_cell.x, scale_to_cell.y) if mirror_weapon else scale_to_cell
 	var weapon_pos := target.position + weapon_hand * scale_to_cell
 	var offhand_pos := target.position + offhand * scale_to_cell
 	if direction == 1 and not staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
-	if (quiver and direction != 1) or (not quiver and direction in [1,2]):
+	if (quiver and direction != 1) or (not quiver and direction in [1,2,3]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
 	draw_texture_rect_region(WARRIOR_SUIT if plate else hero_unarmed_sprite, target, source)
 	var armor_name: Variant = equipment.get("armor")
@@ -4089,7 +4127,7 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 				draw_texture_rect_region(worn, target, source, sheen)
 	if direction != 1 or staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
-	if (quiver and direction == 1) or (not quiver and direction in [0,3]):
+	if (quiver and direction == 1) or (not quiver and direction == 0):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
 
 func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anchor: Vector2,
@@ -4103,7 +4141,7 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 	if texture == null:
 		var fallback: String = {"weapon": "Espada de ferro", "offhand": "Escudo de madeira"}[slot]
 		texture = official_item_icons[fallback]
-	var bounds := Rect2(-8, -35, 44, 44)
+	var bounds := Rect2(-6, -31, 39, 39)
 	if slot == "offhand":
 		bounds = Rect2(-17,-18,34,34)
 	if item.begins_with("Aljava"):
@@ -4193,7 +4231,7 @@ func _draw_visual_actor(texture: Texture2D, feet: Vector2, width: float, height:
 	draw_texture_rect(texture, rect, false)
 
 func _draw_monster(m: Dictionary) -> void:
-	var pos := Vector2(float(m.get("x", 0)), float(m.get("y", 0)))
+	var pos: Vector2 = actor_motion.get("m:" + str(m.get("id", "")), {}).get("draw", Vector2(float(m.get("x", 0)), float(m.get("y", 0))))
 	var is_wolf := str(m.get("kind", "")) == "lobo"
 	var is_storm_boss := str(m.get("kind", "")) == "guardiao_tempestade"
 	var is_guardian := str(m.get("kind", "")) in ["guardiao", "guardiao_tempestade"]

@@ -3,8 +3,10 @@ import asyncio
 import logging
 import party
 import chronicle
+import adventure
 import journey
 import plaza
+import social
 import sys
 import copy
 import json
@@ -139,7 +141,7 @@ def available_nodes(p=None):
             for node_id,node in RESOURCE_WORLD.items() if node['ready_at'] == 0.]
 
 def save_world():
-    with sqlite3.connect(DB_PATH) as db:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS world_state (key TEXT PRIMARY KEY, data TEXT NOT NULL)')
         db.executemany(
             'INSERT INTO world_state(key,data) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data',
@@ -148,7 +150,7 @@ def save_world():
 
 
 def load_world():
-    with sqlite3.connect(DB_PATH) as db:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS world_state (key TEXT PRIMARY KEY, data TEXT NOT NULL)')
         state = dict(db.execute("SELECT key,data FROM world_state WHERE key IN ('resources', 'resource_layout')"))
     try:
@@ -240,8 +242,8 @@ def prepare_storage():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not Path(DB_PATH).exists() and LEGACY_DB_PATH.exists():
         # SQLite online backup: safely seed a new central DB, never overwrite one.
-        with sqlite3.connect(f'file:{LEGACY_DB_PATH.as_posix()}?mode=ro', uri=True) as source:
-            with sqlite3.connect(DB_PATH) as destination:
+        with closing(sqlite3.connect(f'file:{LEGACY_DB_PATH.as_posix()}?mode=ro', uri=True)) as source, source:
+            with closing(sqlite3.connect(DB_PATH)) as destination, destination:
                 source.backup(destination)
         print(f'[Trono] Base antiga migrada para: {DB_PATH}')
     print(f'[Trono] Base de dados ativa: {DB_PATH}')
@@ -288,6 +290,8 @@ ITEMS.update({
     'Lamina da Aurora de Valedouro': {'slot':'weapon','attack':44,'defense':0,'price':0},
     'Arco da Bruma Antiga': {'slot':'weapon','attack':42,'defense':0,'price':0},
     'Cajado do Firmamento': {'slot':'weapon','attack':41,'defense':0,'price':0},
+    "Colete do Salgueiro": dict(slot="armor",attack=0,defense=26,price=0),
+    "Couraça do Eco": dict(slot="armor",attack=0,defense=32,price=0),
     'Armadura do Bastião': {'slot':'armor','attack':0,'defense':40,'price':0},
     'Colete da Sombra Verde': {'slot':'armor','attack':0,'defense':30,'price':0},
     'Manto das Estrelas': {'slot':'armor','attack':0,'defense':25,'price':0},
@@ -442,7 +446,7 @@ def init_db():
     init_accounts(DB_PATH)
 
 
-SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey','guild')
+SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey','guild','social')
 
 def character_row(p):
     sync_level_mana(p)
@@ -469,7 +473,7 @@ def save_character(p):
 
 def character_name_exists(name):
     # Unicidade sem diferenciar maiusculas/minusculas.
-    with sqlite3.connect(DB_PATH) as db:
+    with closing(sqlite3.connect(DB_PATH)) as db, db:
         return db.execute('SELECT 1 FROM characters WHERE name=? COLLATE NOCASE LIMIT 1', (name,)).fetchone() is not None
 
 def list_saved_heroes():
@@ -650,7 +654,7 @@ def blocked(x, y, radius=RADIUS, ignore_id=None, include_entities=True):
         if ignore_id != 'npc:armazem' and (x-BANK_KEEPER[0])**2 + (y-BANK_KEEPER[1])**2 < (radius+12.)**2:
             return True
         for pid, other in players.items():
-            if pid != ignore_id and (x-other['x'])**2 + (y-other['y'])**2 < (radius+RADIUS)**2:
+            if pid != ignore_id and not expedition(other) and (x-other['x'])**2 + (y-other['y'])**2 < (radius+RADIUS)**2:
                 return True
         for mid, monster in monsters.items():
             if monster['alive'] and 'monster:'+mid != ignore_id and (x-monster['x'])**2 + (y-monster['y'])**2 < (radius+11.)**2:
@@ -662,10 +666,40 @@ def move_with_obstacles(x, y, dx, dy, ignore_id=None):
     # Swept substeps prevent tunneling across narrow trunks at high movement speed.
     steps = max(1, math.ceil(max(abs(dx),abs(dy))/4.))
     sx, sy = dx/steps, dy/steps
+    # Heróis sobrepostos (entrada simultânea, renascimento no mesmo ponto) ficavam
+    # presos para sempre: qualquer passo continuava dentro do outro corpo. Enquanto
+    # houver sobreposição, só a geometria fixa bloqueia, para poderem separar-se.
+    entities = not blocked(x, y, ignore_id=ignore_id) or blocked(x, y, include_entities=False)
     for _ in range(steps):
-        if not blocked(x+sx,y,ignore_id=ignore_id): x += sx
-        if not blocked(x,y+sy,ignore_id=ignore_id): y += sy
+        if not blocked(x+sx,y,ignore_id=ignore_id,include_entities=entities): x += sx
+        if not blocked(x,y+sy,ignore_id=ignore_id,include_entities=entities): y += sy
     return x,y
+
+
+SPAWN_POINTS = [(480.,360.), (480.,395.), (440.,395.), (520.,395.), (480.,430.), (440.,430.), (520.,430.), (440.,360.), (520.,360.)]
+
+
+def free_spawn(pid):
+    """Primeiro ponto de entrada livre na praça; o último serve de recurso."""
+    for candidate in SPAWN_POINTS:
+        if not blocked(*candidate, ignore_id=pid):
+            return candidate
+    return SPAWN_POINTS[0]
+
+
+MOVE_INTERVAL, MOVE_BURST = 0.05, 4.
+
+
+def accept_move(p, now):
+    """Limita o ritmo de 'move' ao do cliente (20/s) com pequena folga para rajadas de rede."""
+    last = p.get('_move_clock')
+    tokens = MOVE_BURST if last is None else min(MOVE_BURST, p.get('_move_tokens', MOVE_BURST) + (now - last) / MOVE_INTERVAL)
+    p['_move_clock'] = now
+    if tokens < 1.:
+        p['_move_tokens'] = tokens
+        return False
+    p['_move_tokens'] = tokens - 1.
+    return True
 
 
 def monster_route(m, target):
@@ -806,8 +840,17 @@ def monster_name(kind):
 def public_monsters():
     return [{**{k: m[k] for k in ('id', 'kind', 'x', 'y', 'hp', 'max_hp', 'alive')}, 'display_name': monster_name(m['kind']), 'boss_phase': m.get('boss_phase', 1), 'effects': {effect: max(0.0, round(data['until'] - time.monotonic(), 1)) for effect, data in m.get('effects', {}).items() if data['until'] > time.monotonic()}} for m in monsters.values()]
 
+def expedition(p):
+    if p.get("_field"):
+        return {k:p["_field"][k] for k in ("free","region","cell","pos","inside")}
+    state = p.get('chronicle',{})
+    if not state.get('region'):
+        return {}
+    return {'region':state['region'],'cell':state['cell']}
+
+
 def public_player(p):
-    return {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
+    return {'expedition':expedition(p)} | {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
 
 def sync_level_mana(p):
     """One additional max MP per level above 1 (1% of base 100 MP)."""
@@ -847,7 +890,7 @@ def valedouro_marks_profile(p):
 
 
 def interact_valedouro_marks(p):
-    if not p['name'] or p.get('dungeon_active') or p['hp'] <= 0 or p.get('rune_watch_quest') != 'completed':
+    if not p['name'] or expedition(p) or p.get('dungeon_active') or p['hp'] <= 0 or p.get('rune_watch_quest') != 'completed':
         return None
     step = p.get('valedouro_marks_step', 0)
     position = (p['x'], p['y'])
@@ -896,7 +939,7 @@ async def status(pid):
         else:
             actions['history'] = 'Histórico de aventura'
         ally = dict(name=mate['name'],hp=mate['hp'],pos=mate.get('dungeon_pos')) if mate else {}
-        await send(pid, {'type': 'profile', 'advanced':chronicle.mastery(p)[0],
+        await send(pid, {'type': 'profile', 'expedition':expedition(p), "field":p.get("_field",{}), 'advanced':chronicle.mastery(p)[0],
                          'special_cd':max(0,p.get('strike_at',0)-time.monotonic()),
                          'board':[] if p.get('history_open') else chronicle.board(p), 'ally':ally, 'journal': text, 'guild':p['guild'], 'options':actions, 'hp': p['hp'], 'max_hp': p['max_hp'],
                          'level': p['level'], 'xp': p['xp'], 'xp_next': p['level']*100, 'attributes': p['attributes'], 'attribute_points': attribute_points, 'attribute_evasion': int(attribute_evasion(p)*100), 'class_traits': class_combat_traits(p),
@@ -1237,7 +1280,7 @@ async def simulation():
                     m['last_special'] = now
                     hits = []
                     for victim in players.values():
-                        if not victim['name'] or victim.get('dungeon_active') or victim.get('hp', 0) <= 0:
+                        if not victim['name'] or expedition(victim) or victim.get('dungeon_active') or victim.get('hp', 0) <= 0:
                             continue
                         if math.hypot(victim['x'] - warning['x'], victim['y'] - warning['y']) > warning['radius']:
                             continue
@@ -1254,7 +1297,7 @@ async def simulation():
                 continue
             if 'stun' in m.get('effects', {}):
                 continue
-            nearest = min((p for p in players.values() if p['name'] and not p.get('dungeon_active') and p['hp'] > 0),
+            nearest = min((p for p in players.values() if p['name'] and not expedition(p) and not p.get('dungeon_active') and p['hp'] > 0),
                           key=lambda p: distance(p, m), default=None)
             if nearest is None:
                 continue
@@ -1309,7 +1352,7 @@ async def lifespan(_app):
     with suppress(asyncio.CancelledError):
         await task
 
-VERSION = '1.1.0.8.9'
+VERSION = '1.1.0.8.12'
 app = FastAPI(title='Cronicas do Trono Fragmentado', version=VERSION, lifespan=lifespan)
 
 @app.get('/health')
@@ -1334,6 +1377,7 @@ async def socket(ws: WebSocket):
     p['chronicle'] = {}
     p['journey'] = {}
     p['guild'] = ''
+    p['social'] = {}
     fresh_hero_template = copy.deepcopy(p)
     joined = False
     async def enter_world():
@@ -1444,6 +1488,9 @@ async def socket(ws: WebSocket):
                     continue
                 p.clear()
                 p.update(copy.deepcopy(fresh_hero_template))
+                # O modelo guarda o ponto livre do momento da ligação; outro herói
+                # pode tê-lo ocupado entretanto.
+                p['x'], p['y'] = free_spawn(pid)
                 requested_class = str(msg.get('class', ''))
                 if not data and requested_class not in COMBAT_CLASSES:
                     await send(pid, {'type':'notice','text':'Escolhe Guerreiro, Mago ou Arqueiro antes de criar o heroi.'})
@@ -1494,6 +1541,23 @@ async def socket(ws: WebSocket):
                 continue
             if not p['name']:
                 continue
+            if kind == "adventure":
+                await adventure.handle(sys.modules[__name__],p,msg)
+                continue
+            if p.get("_field") and kind not in ("chat","social"):
+                continue
+            if expedition(p) and kind not in ('journal','chat','social'):
+                continue
+            if kind == 'social':
+                result, other = social.change(players,p,str(msg.get('action','')),
+                                              str(msg.get('target','')).strip(),save_character)
+                if other:
+                    await send(other['id'],dict(**social.panel(players,other),text='Atualização de guilda · F9'))
+                    await status(other['id'])
+                await send(pid,dict(**social.panel(players,p),text=result))
+                if result:
+                    await status(pid)
+                continue
             if kind == 'chat':
                 await plaza.chat(sys.modules[__name__],p,msg)
                 continue
@@ -1523,7 +1587,16 @@ async def socket(ws: WebSocket):
                         await status(other['id'])
                 else:
                     before = p['gold']
+                    previous = expedition(p)
                     result = chronicle.act(p,key)
+                    if previous != expedition(p):
+                        p['walking'] = False
+                        p.pop('ready_until',None)
+                        save_character(p)
+                        await broadcast(dict(type='state',player=public_player(p)))
+                        await send(pid,dict(type='notice',text=result))
+                        await status(pid)
+                        continue
                     if key.startswith('sell:') and p['gold'] > before:
                         journey.count(p,'contracts',p['gold']-before)
                 save_character(p)
@@ -1693,7 +1766,11 @@ async def socket(ws: WebSocket):
                     await send(pid,{'type':'notice','text':f'Retiraste {item}.'})
                 elif kind=='buy' and item in SMITH_STOCK and distance(p,{'x':BLACKSMITH[0],'y':BLACKSMITH[1]})<=90:
                     price=ITEMS[item]['price']
-                    if p['gold']>=price:
+                    required_class = CLASS_EXCLUSIVE_ITEMS.get(item)
+                    if required_class and p.get('combat_class', 'Guerreiro') != required_class:
+                        # Evita gastar ouro num item que esta classe nunca poderá equipar.
+                        await send(pid,{'type':'notice','text':f'{item} é exclusivo da classe {required_class}. Compra não realizada.'})
+                    elif p['gold']>=price:
                         p['gold']-=price; p['inventory'][item]=p['inventory'].get(item,0)+1
                         if item in ITEMS: p['gear_bag'].append(new_gear(item))
                         await send(pid,{'type':'notice','text':f'Compraste {item} por {price} ouro.'})
@@ -1821,6 +1898,8 @@ async def socket(ws: WebSocket):
                 if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (dx,dy)):
                     continue
                 mag = math.hypot(dx,dy)
+                if mag > .01 and not accept_move(p, time.monotonic()):
+                    continue  # mensagens acima do ritmo do cliente não aceleram o herói
                 if mag > 1:
                     dx,dy = dx/mag,dy/mag
                 p['x'], p['y'] = move_with_obstacles(p['x'], p['y'], dx*SPEED_PER_TICK, dy*SPEED_PER_TICK, ignore_id=pid)
@@ -1899,7 +1978,7 @@ async def socket(ws: WebSocket):
                     if mate:
                         now = time.monotonic()
                         p['ready_until'] = now+30
-                        if (mate.get('ready_until',0) < now or mate['crypt_quest'] != 'completed'
+                        if (expedition(mate) or mate.get('ready_until',0) < now or mate['crypt_quest'] != 'completed'
                                 or math.hypot(mate['x']-1500,mate['y']-1040)>175):
                             await send(pid,dict(type='notice',text='À espera do par por 30 s. Ambos devem usar K no portal.'))
                             continue

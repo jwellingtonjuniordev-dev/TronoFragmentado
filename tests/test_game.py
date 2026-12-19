@@ -1,9 +1,11 @@
 import asyncio
 import json
+import math
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -98,6 +100,81 @@ class Game(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(p['dungeon_active'])
         self.assertTrue(p['dungeon_claimed'])
 
+    async def test_field_routes(self):
+        from collections import deque
+        a = game.adventure
+        for region in a.GATES:
+            self.assertFalse(a.walkable(region,False,790,510))
+            seen = {a.HOME}
+            todo = deque(seen)
+            while todo:
+                x,y = todo.popleft()
+                for pair in [(x+10,y),(x-10,y),(x,y+10),(x,y-10)]:
+                    if pair not in seen and a.walkable(region,False,*pair):
+                        todo.append(pair)
+                        seen.add(pair)
+            for x,y in [a.DOORS[region],a.LINK,(650,565),(1060,625),(1420,245)]:
+                self.assertTrue(a.walkable(region,False,x,y))
+                self.assertTrue(any(abs(x-i)+abs(y-j)<12 for i,j in seen))
+
+    async def test_field_hunts(self):
+        a = game.adventure
+        one,two = await self.connect('Aldor'),await self.connect('Mira')
+        await one.send('adventure',action='enter')
+        self.assertNotIn('_field',one.hero)
+        one.hero['partner'],two.hero['partner'] = two.id,one.id
+        for client in (one,two):
+            p = client.hero
+            p.update(dungeon_claimed=True,x=410,y=410,hp=500,max_hp=500,
+                     chronicle=dict(step=3,rep=10,faction='Vigias do Sino'))
+            await client.send('adventure',action='enter')
+            f = p['_field']
+            f['pos'] = a.LINK
+            await client.send('adventure',action='use')
+            self.assertEqual(f['region'],'vale')
+            p['chronicle']['rep'] = 15
+        for region in ('vale','serra'):
+            for client in (one,two):
+                p = client.hero
+                f = p['_field']
+                self.assertEqual(f['region'],region)
+                f['pos'] = a.DOORS[region]
+                await client.send('adventure',action='use')
+                self.assertTrue(f['inside'])
+                f['pos'] = a.NPC
+                await client.send('adventure',action='use')
+                f['pos'] = a.EXIT
+                await client.send('adventure',action='use')
+                await client.send('adventure',action='attack')
+                self.assertEqual(f['life'][0],85 if region=='vale' else 110)
+                for index,pos in enumerate([(650,565),(1060,625),(1420,245)],1):
+                    f['pos'] = pos
+                    for _ in range(20):
+                        p['_swing'] = 0
+                        await client.send('adventure',action='attack')
+                        if f['stage'] != index: break
+                    self.assertEqual(f['stage'],index+1)
+                f['pos'] = a.DOORS[region]
+                await client.send('adventure',action='use')
+                f['pos'] = a.NPC
+                for _ in range(2): await client.send('adventure',action='use')
+                self.assertEqual(p['inventory'][a.REWARDS[region]],1)
+                if client is one:
+                    await client.send('adventure',action='ritual')
+                    self.assertFalse(f['duo'])
+            gold = [c.hero['gold'] for c in (one,two)]
+            await asyncio.gather(*(c.send('adventure',action='ritual') for c in (one,two)))
+            for client,prior in zip((one,two),gold):
+                saved = game.load_character(client.hero['name'])
+                self.assertEqual(saved['gold'],prior+80)
+                self.assertIn(region,saved['chronicle']['rituals'])
+                f = client.hero['_field']
+                f['pos'] = a.EXIT
+                await client.send('adventure',action='use')
+                f['pos'] = a.LINK
+                await client.send('adventure',action='use')
+                self.assertNotEqual(region,client.hero['_field']['region'])
+
     async def test_auto_and_log(self):
         for cls,key in [('Arqueiro','destreza'),('Mago','inteligencia'),('Guerreiro','forca')]:
             c = await self.connect(cls)
@@ -111,6 +188,70 @@ class Game(unittest.IsolatedAsyncioTestCase):
             log = [e['journal'] for e in c.events if 'journal' in e][-1]
             self.assertIn('✓ Caça aos lobos',log)
             self.assertNotIn('✓ O Selo das Ruínas',log)
+
+    async def test_collect_after_reopen(self):
+        a,b = await self.connect('Aldor'),await self.connect('Borin')
+        a.hero['inventory']['Pele de lobo']=1
+        await a.send('drop',item='Pele de lobo')
+        b.hero.update(x=a.hero['x'],y=a.hero['y'])
+        game.init_db()
+        self.assertEqual(len(game.plaza.ground(game.DB_PATH)['items']),1)
+        await asyncio.gather(a.send('pickup'),b.send('pickup'))
+        self.assertFalse(game.plaza.ground(game.DB_PATH)['items'])
+        self.assertEqual(sum(game.load_character(n)['inventory'].get('Pele de lobo',0)
+                             for n in ('Aldor','Borin')),1)
+
+    async def test_expired_session(self):
+        token = account_security.issue_session(game.DB_PATH,self.owner,60)
+        c = Client()
+        c.task = asyncio.create_task(game.socket(c))
+        self.addAsyncCleanup(c.close)
+        await c.ready.wait()
+        with patch.object(account_security.time,'time',return_value=game.time.time()+61):
+            await c.send('auth_resume',token=token)
+        self.assertEqual(c.events[-1]['type'],'auth_error')
+        await c.send('auth_login',username='testuser',password='teste-local-123')
+        self.assertTrue(any(e['type']=='welcome' for e in c.events))
+
+    async def test_guild_permissions(self):
+        a,b,c = [await self.connect(n) for n in ('Aldor','Borin','Corin')]
+        a.hero.update(x=780,y=290)
+        await a.send('guild',name='Aurora')
+        await a.send('social',action='invite',target='Borin')
+        await b.send('social',action='accept')
+        self.assertEqual(game.social.role(b.hero),'Membro')
+        await b.send('social',action='invite',target='Corin')
+        self.assertIsNone(game.social.invitation(game.players,c.hero))
+        await a.send('social',action='promote',target='Borin')
+        self.assertEqual(game.social.role(game.load_character('Borin')),'Oficial')
+        await b.send('social',action='invite',target='Corin')
+        self.assertIs(game.social.invitation(game.players,c.hero),b.hero)
+        await a.send('social',action='demote',target='Borin')
+        await c.send('social',action='accept')
+        self.assertFalse(c.hero['guild'])
+        await a.send('social',action='invite',target='Corin')
+        c.hero['_guild_invite']['until']=0
+        await c.send('social',action='accept')
+        self.assertFalse(c.hero['guild'])
+        await b.send('social',action='leave')
+        self.assertFalse(game.load_character('Borin')['guild'])
+        await a.send('social',action='leave')
+        self.assertEqual(a.hero['guild'],'Aurora')
+
+    async def test_social_privacy(self):
+        a,b = await self.connect('Aldor'),await self.connect('Borin')
+        await a.send('social',action='add',target='borin')
+        self.assertEqual(game.load_character('Aldor')['social']['contacts'],['Borin'])
+        await a.send('social',action='block',target='Borin')
+        self.assertEqual(game.load_character('Aldor')['social']['contacts'],[])
+        for channel in ('Mundial','Amigo'):
+            b.hero.pop('_chat_at',None)
+            await b.send('chat',channel=channel,text='oculto',target='Aldor')
+        self.assertFalse(any(e.get('text')=='oculto' for e in a.events))
+        await a.send('social',action='unblock',target='Borin')
+        b.hero.pop('_chat_at',None)
+        await b.send('chat',channel='Amigo',text='visível',target='Aldor')
+        self.assertEqual(a.events[-1]['text'],'visível')
 
     async def test_ground(self):
         a,b = await self.connect('Aldor'),await self.connect('Borin')
@@ -314,6 +455,25 @@ class Game(unittest.IsolatedAsyncioTestCase):
             await c.send('journal',action='collect')
         self.assertFalse(game.chronicle.board(c.hero))
 
+    async def test_expedition_isolation(self):
+        c = await self.connect('Aldor')
+        await self.campaign(c)
+        p = c.hero
+        await c.send('journal',action='travel:vale')
+        p['inventory']['Pele de lobo']=1
+        await c.send('drop',item='Pele de lobo')
+        self.assertEqual(p['inventory']['Pele de lobo'],1)
+        await c.send('journal',action='step:Norte')
+        self.assertEqual(game.expedition(p)['cell'],[0,4])
+        await c.send('journal',action='step:Leste')
+        saved = game.load_character('Aldor')
+        self.assertEqual(game.public_player(p)['expedition'],dict(region='vale',cell=[1,4]))
+        self.assertEqual(game.expedition(saved),game.expedition(p))
+        await c.send('journal',action='return')
+        self.assertFalse(game.expedition(p))
+        self.assertEqual(p['chronicle']['rep'],10)
+        self.assertFalse(p['inventory'].get('Resina lunar'))
+
     async def test_trails(self):
         c = await self.connect('Aldor')
         await self.campaign(c,1)
@@ -369,6 +529,79 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(p['professions'][trade],50)
         self.assertEqual(game.load_character('Aldor')['gold'],410)
 
+    async def test_simultaneous_spawn_can_move(self):
+        # Três heróis criados ao mesmo tempo nasciam no mesmo ponto e ficavam presos.
+        clients = [await self.connect(n) for n in ('Aldor','Borin','Cael')]
+        spots = {(c.hero['x'],c.hero['y']) for c in clients}
+        self.assertEqual(len(spots),3)
+        for c in clients:
+            c.hero.update(x=480.,y=360.)
+        starts = [(c.hero['x'],c.hero['y']) for c in clients]
+        with patch.dict(game.monsters,{},clear=True):
+            for c,(dx,dy) in zip(clients,((1,0),(-1,0),(0,1))):
+                for _ in range(3):
+                    c.hero['_move_clock'] = None
+                    await c.send('move',dx=dx,dy=dy)
+        for c,start in zip(clients,starts):
+            self.assertGreater(math.dist(start,(c.hero['x'],c.hero['y'])),20)
+
+    async def test_move_rate_limited(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        with patch.dict(game.monsters,{},clear=True):
+            p.update(x=480.,y=600.)
+            with patch.object(game.time,'monotonic',return_value=1000.):
+                for _ in range(40):
+                    await c.send('move',dx=1,dy=0)
+        # Rajada máxima de 4 passos de 14 px, nunca 40.
+        self.assertLessEqual(p['x']-480.,4*game.SPEED_PER_TICK+.01)
+        self.assertGreater(p['x'],480.)
+
+    async def test_buy_other_class_item_refused(self):
+        c = await self.connect('Arqueiro')
+        p = c.hero
+        p.update(x=550,y=340,gold=2000)
+        gold = p['gold']
+        await c.send('buy',item='Espada de ferro')
+        self.assertEqual(p['gold'],gold)
+        self.assertNotIn('Espada de ferro',p['inventory'])
+        await c.send('buy',item='Arco do Aprendiz')
+        self.assertEqual(p['inventory'].get('Arco do Aprendiz'),1)
+
+    async def test_every_item_equips_for_its_classes(self):
+        """Cada classe equipa tudo o que lhe pertence e recusa o resto sem perder o item."""
+        for cls in game.COMBAT_CLASSES:
+            c = await self.connect(cls)
+            p = c.hero
+            p.update(level=99)
+            for item, info in game.ITEMS.items():
+                p['inventory'][item] = p['inventory'].get(item, 0) + 1
+                p['gear_bag'].append(game.new_gear(item))
+                slot = info['slot']
+                await c.send('equip', item=item)
+                allowed = game.CLASS_EXCLUSIVE_ITEMS.get(item, cls) == cls
+                with self.subTest(classe=cls, item=item):
+                    if allowed:
+                        self.assertEqual(p['equipment'][slot], item)
+                        self.assertEqual(p['gear_equipped'][slot]['name'], item)
+                    else:
+                        self.assertNotEqual(p['equipment'][slot], item)
+                        self.assertGreaterEqual(p['inventory'].get(item, 0), 1)
+                if allowed:
+                    await c.send('unequip', item=item)
+                    with self.subTest(classe=cls, item=item, acao='retirar'):
+                        self.assertIsNone(p['equipment'][slot])
+                        self.assertGreaterEqual(p['inventory'].get(item, 0), 1)
+            p['hp'] = 1
+            p['inventory']['Pocao pequena'] = 1
+            await c.send('use', item='Pocao pequena')
+            self.assertEqual(p['hp'], 36)
+            p['mana'] = 0
+            p['inventory']['Pocao de mana'] = 1
+            await c.send('use_mana_potion')
+            self.assertGreater(p['mana'], 0)
+            await c.close()
+
     async def test_world(self):
         c = await self.connect('Aldor')
         p = c.hero
@@ -417,7 +650,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
     async def test_old_save(self):
         old = dict(name='Veterano',gold=888,level=9,inventory={'Pocao pequena':17},
                    skill_tree={'Guerreiro':['power']},dungeon_claimed=True,dungeon_stage=4)
-        with game.sqlite3.connect(game.DB_PATH) as db:
+        with closing(game.sqlite3.connect(game.DB_PATH)) as db, db:
             db.execute('INSERT INTO characters VALUES(?,?)',('Veterano',json.dumps(old)))
         game.claim_new_character(game.DB_PATH,self.owner,'Veterano')
         c = await self.connect('Veterano')
@@ -444,12 +677,12 @@ class Game(unittest.IsolatedAsyncioTestCase):
 
     def test_incompatible_db(self):
         db = game.DATA_DIR/'parallel.sqlite3'
-        with game.sqlite3.connect(db) as conn:
+        with closing(game.sqlite3.connect(db)) as conn, conn:
             conn.execute('CREATE TABLE accounts(hero TEXT PRIMARY KEY, salt BLOB, digest BLOB)')
             conn.execute("INSERT INTO accounts VALUES ('Aldor',NULL,NULL)")
         with self.assertRaisesRegex(ValueError,'incompatível'):
             account_security.init_accounts(db)
-        with game.sqlite3.connect(db) as conn:
+        with closing(game.sqlite3.connect(db)) as conn, conn:
             self.assertEqual(conn.execute('SELECT hero FROM accounts').fetchall(),[('Aldor',)])
 
     async def test_marks_bank_and_repeat_gear(self):
