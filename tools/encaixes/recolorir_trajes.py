@@ -8,12 +8,17 @@ Pele, cabelo, couro, ouro e contornos ficam iguais; só os tons do traje mudam d
 """
 import colorsys
 import sys
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
 from pathlib import Path
 from PIL import Image
 
 
-def recolor(src, dst, regra):
+def recolor(src, dst, regra, limpar_fundo=False):
     im = Image.open(src).convert('RGBA')
+    if limpar_fundo:
+        # O atlas do arqueiro traz o fundo branco entre o arco e a corda (tools/encaixes/limpar_fundo.py).
+        from limpar_fundo import limpar
+        limpar(im)
     px = im.load()
     for y in range(im.height):
         for x in range(im.width):
@@ -48,7 +53,7 @@ def arqueiro(h, l, s, y):
 
 client = Path(sys.argv[1]) / 'assets' / 'visual110'
 recolor(client / 'hero_warrior.png', client / 'hero_warrior_sino.png', guerreiro)
-recolor(client / 'hero_archer.png', client / 'hero_archer_sino.png', arqueiro)
+recolor(client / 'hero_archer.png', client / 'hero_archer_sino.png', arqueiro, limpar_fundo=True)
 print('ok')
 
 

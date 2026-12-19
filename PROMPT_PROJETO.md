@@ -88,7 +88,19 @@ Correções:
 
 Testes: verificar_cliente.gd carrega 184 recursos e sai com 0. 58 testes da raiz passam. O cenário padrão das 3 classes, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis: iniciante nível 2, pró nível 4 com lobos e floresta, casual nível 2, sem tracebacks no servidor. Revisão visual: GALLERY=armaduras tests/equip_gallery.gd mostra cada ícone ao lado do corpo de frente, costas e perfil. SPOT=x,y tests/world_capture.gd capta um ponto do mapa.
 
-Publicação autorizada pelo usuário: branch nova integracao/mvp-1.1.0.8.12 criada a partir de integracao/mvp-1.1.0.8.9, num clone separado. main e as branches anteriores não foram alteradas.
+Publicado com autorização do usuário: branch nova integracao/mvp-1.1.0.8.12 no GitHub, commit ff15719 (remoto confirmado por git ls-remote), criada a partir de integracao/mvp-1.1.0.8.9 (7fb9111) no clone separado C:\Projects\TronoFragmentado_publicar_8_12. main e as branches anteriores não foram alteradas. Ficaram fora: executável do Godot, bancos, .venv e tools/arte_texto/originais.
+
+## Arco com fundo branco e pinheiro com sobras · 19/12/2026
+
+Relato do usuário: o arco tinha uma camada branca opaca entre a corda e a madeira. Os pinheiros mostravam um pinheiro branco à esquerda. O usuário autorizou publicar após corrigir.
+
+Causa encontrada: os ícones dos arcos estão limpos. O branco vinha do atlas do traje completo do arqueiro (hero_archer.png): fundo branco neutro opaco entre o arco e a corda e entre as pernas, mais um halo cinzento no contorno. tree_pine.png foi recortada de uma folha com vizinhos: meio pinheiro nevado à esquerda, uma tira verde à direita e píxeis ténues. As outras árvores e as casas tinham sobras menores do mesmo tipo.
+
+Correções:
+1. tools/encaixes/limpar_fundo.py remove manchas de branco neutro rodeadas de contornos escuros e o halo claro neutro junto à transparência. Preserva o brilho do aço (rodeado de tons claros) e as penas (tons quentes). recolorir_trajes.py aplica a limpeza antes de gerar hero_archer_sino.png. hero_archer.png original fica igual.
+2. tools/encaixes/limpar_recortes.py mantém a peça principal de cada sprite de cenário e as peças pequenas dentro dela. Apaga pedaços na borda, fora da caixa e píxeis ténues soltos. Aplicado a tree_pine, tree_oak, tree_autumn, tree_blossom e house_cottage/guild/townhall/workshop. Originais em tools/encaixes/originais_cenario.
+
+Testes: verificar_cliente 184 recursos, saída 0. 58 testes da raiz passam. Cenário padrão, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis sem tracebacks no servidor. Revisão visual: expedition_gallery na Serra com o traje roxo e os pinheiros limpos.
 
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 
