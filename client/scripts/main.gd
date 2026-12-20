@@ -1049,18 +1049,9 @@ const SPRITE_H := 112
 var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
 # Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
 const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
-const ARCHER_SUIT_F := preload("res://assets/visual110/hero_archer_sino_f.png")
-# Corpos femininos (tools/encaixes/corpos_femininos.py): mesma grelha, silhueta deformada e cabelo à parte.
-const HERO_HAIR_F := preload("res://assets/visual110/hero_hair_f.png")
-const WARRIOR_SUITS_F := {
-	"Armadura do Sino Partido": preload("res://assets/visual110/hero_warrior_sino_f.png"),
-	"Armadura de ferro": preload("res://assets/visual110/hero_warrior_ferro_f.png"),
-	"Armadura de pedra": preload("res://assets/visual110/hero_warrior_pedra_f.png"),
-	"Armadura de placas reais": preload("res://assets/visual110/hero_warrior_reais_f.png"),
-	"Armadura do trono": preload("res://assets/visual110/hero_warrior_trono_f.png"),
-	"Armadura do Bastião": preload("res://assets/visual110/hero_warrior_bastiao_f.png"),
-	"Couraca da Guarda": preload("res://assets/visual110/hero_warrior_guarda_f.png"),
-}
+# Heroína: Spritesheet Aventureira (tools/encaixes/heroina_aventureira.py), 8 quadros de marcha.
+const HEROINA_BODY := preload("res://assets/visual110/hero_heroina.png")
+const HeroRigF := preload("res://scripts/hero_rig_f.gd")
 const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
 # Traje completo pintado por armadura (tools/encaixes/trajes_guerreiro.py), como o do Sino Partido.
 const WARRIOR_SUITS := {
@@ -1074,7 +1065,6 @@ const WARRIOR_SUITS := {
 }
 const HeroRig := preload("res://scripts/hero_rig.gd")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
-var hero_unarmed_sprite_f: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed_f.png")
 var district_terrain: Array[Texture2D] = [
 	preload("res://assets/visual110/terrain_0.png"),
 	preload("res://assets/visual110/terrain_1.png"),
@@ -4249,7 +4239,7 @@ func _worn_armor_atlas(item: String, combat_class: String, female: bool = false)
 	if female:
 		key += "|f"
 	if not worn_armor_atlases.has(key):
-		worn_armor_atlases[key] = WornOutfits.build(hero_unarmed_sprite_f if female else hero_unarmed_sprite, item, combat_class, female)
+		worn_armor_atlases[key] = WornOutfits.build_heroina(HEROINA_BODY, item) if female else WornOutfits.build(hero_unarmed_sprite, item, combat_class)
 	return worn_armor_atlases[key]
 
 
@@ -4261,24 +4251,27 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var female: bool = str(appearance.get("gender", "masculino")) == "feminino"
 	var swing := sin(progress * PI) if attack_left > 0.0 else 0.0
 	var frame: int = WALK_CYCLE[int(walk_clock * ACTOR_ANIM_SPEED) % 4] if moving else 0
+	if female:
+		# A heroína tem 8 quadros de marcha e um repouso por direção.
+		frame = HeroRigF.MARCHA[int(walk_clock * ACTOR_ANIM_SPEED * 2.0) % 8] if moving else HeroRigF.REPOUSO[_sprite_direction(facing)]
 	if attack_left > 0.0 and combat_class == "Guerreiro":
-		frame = 2 if swing > 0.55 else 0
+		frame = (3 if swing > 0.55 else HeroRigF.REPOUSO[direction]) if female else (2 if swing > 0.55 else 0)
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
 	var scale_to_cell := size / Vector2(SPRITE_W, SPRITE_H)
 	# Encaixes medidos na arte (tools/encaixes/medir_maos.py): a arma segue a mão em cada quadro.
-	var weapon_hand: Vector2 = HeroRig.MAO_DIR[direction][frame]
-	var offhand: Vector2 = HeroRig.MAO_ESQ[direction][frame]
+	var weapon_hand: Vector2 = HeroRigF.MAO_DIR[direction] if female else HeroRig.MAO_DIR[direction][frame]
+	var offhand: Vector2 = HeroRigF.MAO_ESQ[direction] if female else HeroRig.MAO_ESQ[direction][frame]
 	var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
 	var equipment: Dictionary = appearance.get("equipment", {})
 	var gear: Dictionary = appearance.get("gear_equipped", {})
 	var bow := str(equipment.get("weapon","")).begins_with("Arco")
 	var staff := str(equipment.get("weapon","")).begins_with("Cajado")
 	var quiver := str(equipment.get("offhand","")).begins_with("Aljava")
-	var plate: bool = WARRIOR_SUITS.has(str(equipment.get("armor", "")))
+	var plate: bool = not female and WARRIOR_SUITS.has(str(equipment.get("armor", "")))
 	# The full ranger suit has the belt, quiver strap and bow baked into each pose.
-	if bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
-		draw_texture_rect_region(ARCHER_SUIT_F if female else ARCHER_SUIT,target,source)
+	if not female and bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
+		draw_texture_rect_region(ARCHER_SUIT,target,source)
 		return
 	if plate:
 		# A armadura de placas é mais larga: encaixe próprio + o mesmo movimento da mão em cada quadro.
@@ -4286,17 +4279,13 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		var step_off: Vector2 = HeroRig.MAO_ESQ[direction][frame] - HeroRig.MAO_ESQ[direction][0]
 		weapon_hand = [Vector2(31,60),Vector2(65,60),Vector2(37,60),Vector2(59,60)][direction] + step
 		offhand = [Vector2(65,61),Vector2(31,61),Vector2(36,60),Vector2(60,60)][direction] + step_off
-	if female:
-		# A silhueta feminina é mais estreita: as mãos acompanham a deformação do corpo.
-		weapon_hand.x = 48.0 + (weapon_hand.x - 48.0) * WornOutfits.female_scale(weapon_hand.y)
-		offhand.x = 48.0 + (offhand.x - 48.0) * WornOutfits.female_scale(offhand.y)
 	match combat_class:
 		"Arqueiro": weapon_hand += Vector2(0, -2.0 * swing)
 		"Mago": weapon_hand += Vector2(0, -6.0 * swing)
 		_: weapon_hand += forward * 8.0 * swing
 	if quiver:
 		# A aljava fica presa às costas e balança com o passo.
-		offhand = [Vector2(61,41),Vector2(50,49),Vector2(62,48),Vector2(34,48)][direction] + Vector2(0, 1.0 if frame in [1, 3] else 0.0)
+		offhand = (HeroRigF.ALJAVA if female else [Vector2(61,41),Vector2(50,49),Vector2(62,48),Vector2(34,48)])[direction] + Vector2(0, 1.0 if frame in [1, 3] else 0.0)
 	var mirror_weapon := direction in [0, 2]
 	var side_view := direction >= 2
 	var tilt := -0.25 + 1.65 * swing
@@ -4321,9 +4310,9 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction != 1) or (not quiver and direction in [1,2,3]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
-	var body_sheet: Texture2D = hero_unarmed_sprite_f if female else hero_unarmed_sprite
+	var body_sheet: Texture2D = HEROINA_BODY if female else hero_unarmed_sprite
 	if plate:
-		body_sheet = (WARRIOR_SUITS_F if female else WARRIOR_SUITS)[str(equipment.get("armor"))]
+		body_sheet = WARRIOR_SUITS[str(equipment.get("armor"))]
 	draw_texture_rect_region(body_sheet, target, source)
 	var armor_name: Variant = equipment.get("armor")
 	var worn: Texture2D
@@ -4341,9 +4330,6 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 			if sheen.a > 0.0:
 				sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
 				draw_texture_rect_region(worn, target, source, sheen)
-	# Cabelo comprido por cima da roupa; o capuz do Arqueiro cobre-o.
-	if female and not (combat_class == "Arqueiro" and str(armor_name).begins_with("Colete")):
-		draw_texture_rect_region(HERO_HAIR_F, target, source)
 	if direction != 1 or staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction == 1) or (not quiver and direction == 0):

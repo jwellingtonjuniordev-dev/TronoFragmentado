@@ -49,6 +49,52 @@ static func female_scale(y: float) -> float:
 	return 1.0
 
 
+# Armadura da heroína (Spritesheet Aventureira): recolore o gibão de couro, o cachecol e as mangas
+# com as cores do ícone da peça (tabela DESIGNS). Cabelo, pele, luvas e botas ficam como estão.
+# Couro castanho -> tecido/metal, cachecol verde -> detalhe, mangas creme -> debrum.
+static func _shade(base: Color, lum: float, ref: float) -> Color:
+	var tone := base.darkened(clampf((ref - lum) * 1.7, 0.0, 0.6)) if lum < ref else base.lightened(clampf((lum - ref) * 1.5, 0.0, 0.5))
+	tone.a = 1.0
+	return tone
+
+
+static func build_heroina(body: Texture2D, item: String) -> Texture2D:
+	if not DESIGNS.has(item):
+		return null
+	var source := body.get_image()
+	if source.is_compressed() and source.decompress() != OK:
+		return null
+	var design: Array = DESIGNS[item]
+	var material := Color(design[1])
+	var trim := Color(design[2])
+	var detail := Color(design[3])
+	var plate: bool = design[0] in ["plate", "royal", "stone"]
+	var out := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	var cell_h := source.get_height() / 4
+	for y in range(source.get_height()):
+		var cy := y % cell_h
+		var direction := y / cell_h
+		var top := 50 if direction == 1 else 40          # o cachecol começa no pescoço
+		if cy < top or cy > 92:
+			continue
+		for x in range(source.get_width()):
+			var c := source.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			var lum := c.get_luminance()
+			var tone := Color.TRANSPARENT
+			if absf(c.r - c.g) < 0.09 and c.g - c.b > 0.12 and lum < 0.62:
+				# verde-oliva: cachecol (em cima) e saia (em baixo)
+				tone = _shade(detail, lum, 0.45) if cy <= 60 else _shade(material, lum, 0.40)
+			elif c.b > 0.70 and c.r > 0.82 and cy >= 55:
+				tone = _shade(material.lightened(0.3) if plate else trim, lum, 0.9)   # mangas creme
+			elif c.r >= c.g and c.g >= c.b - 0.02 and lum < 0.60 and cy >= 55 and cy <= 88:
+				tone = _shade(material, lum, 0.36)           # gibão de couro e luvas
+			if tone.a > 0.0:
+				out.set_pixel(x, y, tone)
+	return ImageTexture.create_from_image(out)
+
+
 static func build(body: Texture2D, item: String, combat_class: String, female: bool = false) -> Texture2D:
 	if not DESIGNS.has(item):
 		return null

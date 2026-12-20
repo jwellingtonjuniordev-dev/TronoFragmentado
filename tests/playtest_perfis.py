@@ -8,13 +8,14 @@ Cria as contas novato01, speedrunner e domingueira e joga em paralelo:
 iniciante (Guerreiro, anda em linha reta, não bebe poções), pró (Arqueiro, rota
 otimizada + sondagens de trapaça) e casual (Mago, duas sessões curtas com reconexão).
 """
-import asyncio, json, math, random, sys, time
+import asyncio, json, math, os, random, sys, time
 import websockets
 
 PORT, SERVER_DIR, OUT = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 sys.path.insert(0, SERVER_DIR)
 import main as world  # só para ler geometria e constantes (sem iniciar o servidor)
 
+GENDER = os.getenv('PERFIS_GENDER', 'masculino')  # feminino: as três contas criam heroínas
 URI = f'ws://127.0.0.1:{PORT}/ws'
 TESSA, SMITH = world.TESSA, world.BLACKSMITH
 CHESTS = {'forest_ancient_01': (1735., 1060.), 'forest_ancient_02': (1170., 1010.), 'valley_supply_01': (1030., 665.)}
@@ -213,9 +214,11 @@ class Bot:
         if not await self.wait_for(lambda: self.id is not None, 5):
             self.find('alta', f'login falhou: {self.notices[-3:]}')
             return False
-        await self.send('name', name=self.hero, **{'class': self.cls}, create_only=register)
+        await self.send('name', name=self.hero, **{'class': self.cls}, gender=GENDER, create_only=register)
         ok = await self.wait_for(lambda: self.profile.get('name') == self.hero, 5)
         await asyncio.sleep(0.4)
+        if ok and register and self.profile.get('gender') != GENDER:
+            self.find('alta', f"género guardado {self.profile.get('gender')!r}, esperado {GENDER!r}")
         return ok
 
     def summary(self):

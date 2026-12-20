@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dpsu00yop2kg6"
-path="res://.godot/imported/hero_warrior_ferro_f.png-3948e8a02211afca168918245191156e.ctex"
+uid="uid://culsxlk2gskne"
+path="res://.godot/imported/hero_heroina.png-75ea38ea40cb9cc544aa09ddc9eb716a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/visual110/hero_warrior_ferro_f.png"
-dest_files=["res://.godot/imported/hero_warrior_ferro_f.png-3948e8a02211afca168918245191156e.ctex"]
+source_file="res://assets/visual110/hero_heroina.png"
+dest_files=["res://.godot/imported/hero_heroina.png-75ea38ea40cb9cc544aa09ddc9eb716a.ctex"]
 
 [params]
 
