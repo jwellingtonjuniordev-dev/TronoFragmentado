@@ -3566,6 +3566,9 @@ func _draw_gather_markers() -> void:
 		draw_string(ThemeDB.fallback_font, pos + Vector2(-110, -49), label_text, HORIZONTAL_ALIGNMENT_CENTER, 220, 12, Color("f5e3aa") if kind != "herb" else Color("f0b7ff"))
 
 func _is_night() -> bool:
+	# TRONO_FORCE_NIGHT=1 serve para rever a noite nas capturas de teste.
+	if OS.get_environment("TRONO_FORCE_NIGHT") == "1":
+		return true
 	# 3 real hours of daylight followed by 30 real minutes of night.
 	# 12,600-second shared cycle; deterministic after reconnecting.
 	var cycle_seconds: int = int(Time.get_unix_time_from_system()) % 12600
@@ -3584,9 +3587,16 @@ func _draw_night_lighting() -> void:
 	if players.has(player_id):
 		var hero: Dictionary = players[player_id]
 		var hero_pos := Vector2(float(hero.get("x", 0)), float(hero.get("y", 0)))
-		_draw_lamp_glow(hero_pos + Vector2(12, -25), 90.0)
-		draw_line(hero_pos + Vector2(13, -14), hero_pos + Vector2(13, -34), Color("d9b16a"), 3.0)
-		draw_circle(hero_pos + Vector2(13, -35), 5.0, Color("ffe3a0"))
+		_draw_hero_light(hero_pos + Vector2(0, -30))
+
+# Luz própria do herói à noite: um halo suave de 112 px de raio à volta dele, sem lanterna desenhada.
+const HERO_LIGHT_RADIUS := 112.0
+
+func _draw_hero_light(center: Vector2) -> void:
+	var rings := 14
+	for step in range(rings, 0, -1):
+		var fraction := float(step) / float(rings)
+		draw_circle(center, HERO_LIGHT_RADIUS * fraction, Color(1.0, 0.86, 0.52, 0.045))
 
 func _draw_lamp_glow(pos: Vector2, radius: float) -> void:
 	for step in range(6, 0, -1):

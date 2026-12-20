@@ -233,6 +233,14 @@ Limites: o traje do Mago é a veste de código dos heróis (o Manto do Sino Part
 
 Testes em 20/12/2026 (Windows, dados e servidores descartáveis): verificar_cliente 239 recursos na terceira parte (só PNG e WAV contam), saída 0; o servidor não mudou, por isso os testes Python não foram repetidos. Godot 4.7.2: cenário padrão com TEST_FEMALE e sem, TEST_PLAZA, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS femininos saem com 0, sem erro de script. PERFIS_GENDER=feminino com novato01, speedrunner e domingueira (três execuções ao longo da sessão): sem findings, sem tracebacks, iniciante nível 2, casual nível 2, pró nível 3-4. Testes Python não repetidos (o servidor não mudou). Revisão visual: GENDER=feminino tests/equip_gallery.gd e GENDER=feminino GALLERY=armaduras mostram as 24 armaduras.
 
+## Luz do herói à noite · 20/12/2026 (local, não publicado)
+
+Estado: trajes das heroínas a partir dos trajes dos heróis publicados no commit b7ea579 (remoto confirmado por git ls-remote), com autorização do usuário.
+Pedido do usuário: retirar a lanterna que o herói carrega quando o cenário fica de noite e criar uma luz ao redor do personagem, numa área de 112 px.
+Código encontrado: main.gd `_draw_night_lighting` desenhava um halo de 90 px deslocado para o lado, uma haste e uma esfera de lanterna junto ao herói. Alteração: removidas a haste e a esfera; `_draw_hero_light` desenha 14 anéis quentes concêntricos de raio máximo 112 px (HERO_LIGHT_RADIUS), centrados no corpo (pés −30 px), com opacidade acumulada de cerca de 48 % no centro. Interpretei "112 px" como raio. As lanternas de rua e as luzes das casas não mudaram. Só existe esta iluminação no mundo de Valedouro; a noite dura 30 minutos reais a cada 3 horas.
+Gancho de teste novo: TRONO_FORCE_NIGHT=1 força a noite; tests/world_capture.gd aceita HERO=x,y para pôr um herói no mapa. Comando: TRONO_FORCE_NIGHT=1 HERO=660,520 SPOT=420,300 godot --path client --resolution 960x640 --script res://../tests/world_capture.gd.
+Testes: captura de noite revista (halo sem lanterna); verificar_cliente, cenário padrão e TEST_PLAZA sem erros. Não visto em jogo com janela, nem com o ciclo real de noite.
+
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 
 Após Q001–Q003, F4 abre o Vale das Brumas aos 10 de reputação e a Serra do Eco aos 15. Os mapas de 1800 × 1160 substituem a visualização principal em texto e preservam o percurso tático 7 × 5 e a célula salva. WASD, setas, clique, minimapa ou E para seguir. E no destino entrega o recurso, concede 5 de reputação e regressa. F4 para abandonar. Os edifícios são exteriores sem combate ou interiores. Os monstros de Valedouro não visam jogadores em expedição.

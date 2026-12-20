@@ -14,6 +14,12 @@ func run():
 		if child is CanvasItem or child is CanvasLayer:
 			child.hide()
 	root.size = Vector2i(960, 640)
+	var hero_at := OS.get_environment("HERO")
+	if hero_at != "":
+		# HERO=x,y: põe o herói do jogador nesse ponto (para ver a luz da noite com TRONO_FORCE_NIGHT=1).
+		var hxy := hero_at.split(",")
+		g.player_id = "teste"
+		g.players["teste"] = {"x": float(hxy[0]), "y": float(hxy[1]), "name": "Teste", "combat_class": "Guerreiro", "gender": "masculino", "equipment": {}}
 	var whole := Image.create_empty(1920, 1280, false, Image.FORMAT_RGBA8)
 	for ty in 2:
 		for tx in 2:
