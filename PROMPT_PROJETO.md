@@ -102,6 +102,22 @@ Correções:
 
 Testes: verificar_cliente 184 recursos, saída 0. 58 testes da raiz passam. Cenário padrão, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis sem tracebacks no servidor. Revisão visual: expedition_gallery na Serra com o traje roxo e os pinheiros limpos.
 
+Publicado com autorização: commit 1fc83db na branch integracao/mvp-1.1.0.8.12, remoto confirmado por git ls-remote.
+
+## Fontes e obelisco em pixel art · 19/12/2026
+
+Pedido do usuário: redesenhar em pixel art 2D, no estilo do resto do cenário, a fonte junto à Elira, a fonte do Bairro das Runas (com água em cascata) e o obelisco das runas guardado pelas sentinelas.
+
+Código encontrado: as três peças eram formas vetoriais em main.gd. A fonte junto à Elira (480,1000) eram círculos. O chafariz da praça leste (1445,645) era um círculo com uma coluna. O obelisco (1740,460) era um polígono cinzento com arcos. O servidor tem colisões para elas: (450,970)-(510,1020), (1413,613)-(1477,678) e (1718,397)-(1762,482). As barracas do mercado começam em y=661.
+
+Entrega: tools/arte_texto/cenario.py desenha as peças píxel a píxel, com a paleta de pedra de ruins.png e das casas, contorno escuro e luz de cima à esquerda. Cada peça é uma folha de 8 quadros em client/assets/visual110:
+- fonte_runas.png: chafariz de dois andares. A taça transborda em quatro cascatas com faixas de espuma que descem a cada quadro. Tem um repuxo, salpicos, ondas na bacia e uma faixa de runas na parede, que acende em sequência. Bacia centrada em (1445,637), dentro da colisão, terminando em y=659, antes da barraca.
+- fonte_artifices.png: fonte de bairro com pilar, bica e dois fios de água, dentro da colisão do poço.
+- obelisco_runas.png: obelisco de ardósia com fenda, runas que acendem de baixo para cima, centelhas e plinto de dois degraus com musgo. Mantém um anel rúnico pulsante no chão.
+main.gd: _draw_scene_sprite escolhe o quadro pela animation_time (10 qps nas fontes, 6 no obelisco). Colisões, posições e marcas do servidor não mudaram.
+
+Testes: verificar_cliente com 187 recursos, saída 0. 58 testes da raiz passam. Cenário padrão, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis sem tracebacks no servidor. Revisão visual com SPOT=1180,330, 1450,270 e 200,700 em tests/world_capture.gd. Ainda não publicado.
+
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 
 Após Q001–Q003, F4 abre o Vale das Brumas aos 10 de reputação e a Serra do Eco aos 15. Os mapas de 1800 × 1160 substituem a visualização principal em texto e preservam o percurso tático 7 × 5 e a célula salva. WASD, setas, clique, minimapa ou E para seguir. E no destino entrega o recurso, concede 5 de reputação e regressa. F4 para abandonar. Os edifícios são exteriores sem combate ou interiores. Os monstros de Valedouro não visam jogadores em expedição.

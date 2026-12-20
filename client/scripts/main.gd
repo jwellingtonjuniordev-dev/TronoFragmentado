@@ -126,6 +126,11 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 # Forest area is rendered in world coordinates, behind all actors.
 var forest_ground: Texture2D = preload("res://assets/visual063/forest_ground.png")
 var forest_ruins: Texture2D = preload("res://assets/visual063/ruins.png")
+# Peças de cenário em pixel art (tools/arte_texto/cenario.py): folhas de 8 quadros animados.
+const SCENE_FRAMES := 8
+var scene_fountain_runes: Texture2D = preload("res://assets/visual110/fonte_runas.png")
+var scene_fountain_artisans: Texture2D = preload("res://assets/visual110/fonte_artifices.png")
+var scene_rune_obelisk: Texture2D = preload("res://assets/visual110/obelisco_runas.png")
 var forest_chest: Texture2D = preload("res://assets/visual063/forest_chest.png")
 var forest_chest_open: Texture2D = preload("res://assets/visual063/forest_chest_open.png")
 
@@ -2895,20 +2900,22 @@ func _draw_city_districts() -> void:
 			var flag: Vector2 = gate + Vector2(flag_side, -47)
 			draw_line(flag, flag + Vector2(0, -29), Color("b4a37b"), 2.0)
 			draw_colored_polygon(PackedVector2Array([flag + Vector2(0, -28), flag + Vector2(21, -23), flag + Vector2(0, -12)]), Color("a84f54"))
-	# Lively fountains and water ripple in eastern plaza; visual only.
-	var fountain: Vector2 = Vector2(1445, 645)
-	draw_ellipse_shadow(fountain + Vector2(0, 9), 31.0)
-	draw_circle(fountain, 26.0, Color("8d8f86"))
-	draw_circle(fountain, 20.0, Color("30687a"))
-	draw_arc(fountain, 16.0 + sin(animation_time * 2.0) * 2.0, 0.0, TAU, 28, Color("9cd4df", 0.7), 1.5)
-	draw_rect(Rect2(fountain + Vector2(-4, -23), Vector2(8, 24)), Color("a9aba0"))
-	draw_circle(fountain + Vector2(0, -26), 7.0, Color("d5d0b7"))
+	# Chafariz do Bairro das Runas em pixel art: água da taça cai em cascata na bacia.
+	# A bacia (centro 1445,637) cabe na colisão do servidor (1413,613)-(1477,678).
+	draw_ellipse_shadow(Vector2(1445, 655), 36.0)
+	_draw_scene_sprite(scene_fountain_runes, Vector2(1403, 563), 10.0)
 	# Street lanterns with day/night-aware warm light.
 	for lantern in [Vector2(330, 375), Vector2(735, 355), Vector2(1260, 350), Vector2(1600, 705), Vector2(350, 1020), Vector2(740, 1030)]:
 		draw_line(lantern, lantern + Vector2(0, -42), Color("4c3d31"), 5.0)
 		draw_rect(Rect2(lantern + Vector2(-9, -55), Vector2(18, 17)), Color("4e3f32"))
 		draw_rect(Rect2(lantern + Vector2(-6, -52), Vector2(12, 11)), Color("f2cb77", 0.90))
 		draw_arc(lantern + Vector2(0, -46), 16.0, 0.0, TAU, 20, Color("f5c96f", 0.17), 2.0)
+
+func _draw_scene_sprite(sheet: Texture2D, top_left: Vector2, fps: float) -> void:
+	# Quadro atual da folha horizontal; o canto superior esquerdo fica fixo no mundo.
+	var w := float(sheet.get_width()) / SCENE_FRAMES
+	var frame := int(animation_time * fps) % SCENE_FRAMES
+	draw_texture_rect_region(sheet, Rect2(top_left, Vector2(w, sheet.get_height())), Rect2(frame * w, 0, w, sheet.get_height()))
 
 func _draw_expansion_decor() -> void:
 	# Market stalls and well; signage drawn as foreground overlay.
@@ -2922,32 +2929,20 @@ func _draw_expansion_decor() -> void:
 		]), Color("a34945"))
 		for k in range(4):
 			draw_line(Vector2(x + 18 + k*20, y-12), Vector2(x+7+k*27, y+17), Color("dfb17e"), 3.0)
-	# Water well in the southern artisans' courtyard.
-	draw_ellipse_shadow(Vector2(480, 1015), 29.0)
-	draw_circle(Vector2(480, 1000), 26.0, Color("726c63"))
-	draw_circle(Vector2(480, 1000), 18.0, Color("2c6170"))
-	draw_arc(Vector2(480, 1000), 23.0, 0.0, TAU, 32, Color("d1b88b"), 5.0)
+	# Fonte da Vila dos Artífices, perto da Elira, em pixel art (colisão (450,970)-(510,1020)).
+	draw_ellipse_shadow(Vector2(480, 1012), 30.0)
+	_draw_scene_sprite(scene_fountain_artisans, Vector2(440, 940), 10.0)
 
 func _draw_rune_outpost() -> void:
-	# Eastern patrol landmark; decoration only, without new collision geometry.
-	var center: Vector2 = Vector2(1740, 460)
-	var glow: Color = Color("82c8e8", 0.55)
-	for ring_index in range(3):
-		draw_arc(center, 33.0 + float(ring_index) * 17.0, 0.0, TAU, 40, Color(glow.r, glow.g, glow.b, 0.25 - float(ring_index) * 0.05), 2.0)
-	for rune_index in range(4):
-		var angle: float = float(rune_index) * TAU / 4.0
-		var rune_center: Vector2 = center + Vector2(cos(angle), sin(angle)) * 48.0
-		draw_line(rune_center + Vector2(-5, 9), rune_center + Vector2(0, -11), glow, 2.0)
-		draw_line(rune_center + Vector2(0, -11), rune_center + Vector2(6, 9), glow, 2.0)
-	# Cracked rune monolith and its shadow.
-	draw_ellipse_shadow(center + Vector2(0, 10), 26.0)
-	draw_colored_polygon(PackedVector2Array([
-		center + Vector2(-18, 10), center + Vector2(-13, -45),
-		center + Vector2(1, -63), center + Vector2(20, -37),
-		center + Vector2(18, 10)]), Color("4b5961"))
-	draw_line(center + Vector2(1, -53), center + Vector2(-3, -16), Color("92d8f5"), 3.0)
-	draw_line(center + Vector2(-3, -16), center + Vector2(8, -3), Color("92d8f5"), 3.0)
-	draw_line(center + Vector2(1, -53), center + Vector2(12, -36), Color("92d8f5"), 2.0)
+	# Obelisco das runas guardado pelas sentinelas (colisão (1718,397)-(1762,482)).
+	# As runas acendem de baixo para cima; anel de pedra rúnica no chão à volta.
+	var center: Vector2 = Vector2(1740, 474)
+	var pulse := 0.5 + 0.5 * sin(animation_time * TAU / (SCENE_FRAMES / 6.0))
+	draw_set_transform(center - camera_offset, 0.0, Vector2(1.0, 0.34))
+	draw_arc(Vector2.ZERO, 50.0, 0.0, TAU, 40, Color(0.40, 0.85, 1.0, 0.18 + 0.14 * pulse), 3.0)
+	draw_set_transform(-camera_offset)
+	draw_ellipse_shadow(Vector2(1740, 480), 26.0)
+	_draw_scene_sprite(scene_rune_obelisk, Vector2(1708, 353), 6.0)
 
 func _draw_region_signs() -> void:
 	# Foreground signs are always above tree canopies; labels never clipped by foliage.
