@@ -545,6 +545,20 @@ class Game(unittest.IsolatedAsyncioTestCase):
         for c,start in zip(clients,starts):
             self.assertGreater(math.dist(start,(c.hero['x'],c.hero['y'])),20)
 
+    async def test_position_restored_on_login(self):
+        # O herói volta ao sítio onde saiu; um ponto inválido cai na praça.
+        c = await self.connect('Aldor')
+        c.hero.update(x=900., y=610.)
+        game.save_character(c.hero)
+        await c.close()
+        c = await self.connect('Aldor')
+        self.assertEqual((c.hero['x'], c.hero['y']), (900., 610.))
+        c.hero.update(x=-50., y=99999.)
+        game.save_character(c.hero)
+        await c.close()
+        c = await self.connect('Aldor')
+        self.assertIn((c.hero['x'], c.hero['y']), game.SPAWN_POINTS)
+
     async def test_move_rate_limited(self):
         c = await self.connect('Aldor')
         p = c.hero

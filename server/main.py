@@ -452,7 +452,10 @@ def character_row(p):
     sync_level_mana(p)
     sync_attribute_vitality(p)
     journey.update(p,time.monotonic())
-    return p['name'],json.dumps({k:p[k] for k in SAVE_FIELDS})
+    data = {k:p[k] for k in SAVE_FIELDS}
+    # Última posição em Valedouro; expedições e cripta guardam a sua à parte.
+    data['last_pos'] = [round(float(p['x']), 1), round(float(p['y']), 1)]
+    return p['name'],json.dumps(data)
 
 
 def write_character(db,p):
@@ -685,6 +688,18 @@ def free_spawn(pid):
         if not blocked(*candidate, ignore_id=pid):
             return candidate
     return SPAWN_POINTS[0]
+
+
+def saved_position(data, pid, fallback):
+    """Volta ao sítio onde o herói saiu, se o ponto ainda for válido e estiver livre."""
+    pos = data.get('last_pos')
+    try:
+        x, y = float(pos[0]), float(pos[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return fallback
+    if not (math.isfinite(x) and math.isfinite(y)) or blocked(x, y, ignore_id=pid):
+        return fallback
+    return x, y
 
 
 MOVE_INTERVAL, MOVE_BURST = 0.05, 4.
@@ -1498,6 +1513,7 @@ async def socket(ws: WebSocket):
                 if data:
                     p.update({k:v for k,v in data.items() if k in SAVE_FIELDS})
                     p['equipment']={**DEFAULT_EQUIPMENT,**p.get('equipment',{})}
+                    p['x'], p['y'] = saved_position(data, pid, (p['x'], p['y']))
                 else:
                     p['name']=name
                     p['combat_class']=requested_class

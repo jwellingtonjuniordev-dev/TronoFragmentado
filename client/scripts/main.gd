@@ -2424,7 +2424,7 @@ func _process(delta: float) -> void:
 				cfg.save(HERO_CONFIG)
 				notice = "A jogar com " + remembered_hero + " · F4 Campanha e grupos"
 			"welcome":
-				DisplayServer.window_set_title("Crónicas do Trono Fragmentado · MVP " + str(payload.get("version","")))
+				DisplayServer.window_set_title("Crónicas do Trono Fragmentado")
 				if login_authorized:
 					_login_hide()
 				player_id = str(payload.get("id", ""))

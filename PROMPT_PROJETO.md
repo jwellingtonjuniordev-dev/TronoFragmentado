@@ -8,9 +8,9 @@ Leia este prompt, confira a revisão atual, o diff local e os documentos mais re
 
 Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou tentativa com falha, gere uma versão integral atualizada deste prompt. Mantenha estas instruções. Atualize data, revisão, entregas, evidências, testes executados e pendentes, melhorias, novas funcionalidades e próximo passo. Mova itens resolvidos para o histórico resumido. Diferencie código encontrado, comportamento observado e sugestões. Grave em PROMPT_PROJETO.md e entregue o link com um resumo das mudanças. Sem escrita, devolva o prompt completo para copiar. Não publique sem autorização. Ao preparar um MVP, siga docs/FLUXO_PUBLICACAO_MVP.md e confirme o commit remoto antes de anunciar publicação.
 
-## Referência de trabalho em 19/12/2026
+## Referência de trabalho em 20/12/2026
 
-Continue na branch local integracao/mvp-1.1.0.8.12 baseada em b9727da (1.1.0.8.11). A referência publicada continua [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111 confirmado. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
+A branch [integracao/mvp-1.1.0.8.12](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.12) está publicada no GitHub com HEAD ac376f3, confirmado por git ls-remote em 20/12/2026. O clone de publicação é C:\Projects\TronoFragmentado_publicar_8_12. A cópia de trabalho C:\Projects\TronoFragmentado não tem .git: compare-a ficheiro a ficheiro com esse clone, ignorando CRLF. A base anterior publicada é [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
 
 Consulte docs/MVP_1_1_0_8_12.md e LEIA_LOGIN.txt. O ZIP cumulativo vai sobre uma cópia da 1.1.0.8.9 publicada, da 1.1.0.8.10 ou da 1.1.0.8.11. Inicie TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. Crie uma cópia da conta antiga uma vez e volte por CONTINUAR em recuperados-1.1.0.8.12. Enter sem utilizador abre ensaio-1.1.0.8.12.
 
@@ -47,7 +47,6 @@ Observações sem mudança (equilíbrio, aguardam decisão):
 - O Arqueiro a fugir em círculo venceu o Guardião da Ruína (420 HP) no nível 2-3 com 1-3 poções, sem arma e sem morrer. O alcance de 150 supera o pulso de 92.
 - Todos os heróis novos começam com 100 de ouro. A arma inicial do Arqueiro e do Mago custa 180, a do Guerreiro 65, e a tecla 4 exige arma.
 - Ninguém morreu nos lobos, nem o iniciante sem poções.
-- A posição não é salva: cada login começa na praça.
 - Andar em linha reta prende o herói em casas, por exemplo em (670,287) e (251,598). Isto reforça a prioridade dos caminhos que contornam obstáculos.
 
 Próximo passo recomendado na altura: navegação por clique e seta com rotas que contornem casas, rio e cercas, usando a mesma geometria do servidor (feito, ver abaixo).
@@ -116,7 +115,35 @@ Entrega: tools/arte_texto/cenario.py desenha as peças píxel a píxel, com a pa
 - obelisco_runas.png: obelisco de ardósia com fenda, runas que acendem de baixo para cima, centelhas e plinto de dois degraus com musgo. Mantém um anel rúnico pulsante no chão.
 main.gd: _draw_scene_sprite escolhe o quadro pela animation_time (10 qps nas fontes, 6 no obelisco). Colisões, posições e marcas do servidor não mudaram.
 
-Testes: verificar_cliente com 187 recursos, saída 0. 58 testes da raiz passam. Cenário padrão, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis sem tracebacks no servidor. Revisão visual com SPOT=1180,330, 1450,270 e 200,700 em tests/world_capture.gd. Ainda não publicado.
+Testes: verificar_cliente com 187 recursos, saída 0. 58 testes da raiz passam. Cenário padrão, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem SCRIPT ERROR. Três perfis sem tracebacks no servidor. Revisão visual com SPOT=1180,330, 1450,270 e 200,700 em tests/world_capture.gd. Publicado com autorização: commit ac376f3, remoto confirmado (o prompt anterior não chegou a registar isto).
+
+## Posição guardada ao sair · 20/12/2026
+
+Estado encontrado ao retomar: a cópia local tinha uma alteração por publicar e sem registo, feita depois de ac376f3. Só difere do clone em server/main.py e tests/test_game.py. Resolve a observação do playtest "a posição não é salva".
+
+Código:
+- `character_payload` grava `last_pos` [x, y] em Valedouro no JSON do herói. Não muda o esquema: é uma chave nova no mesmo campo de dados.
+- `saved_position(data, pid, fallback)` repõe esse ponto ao selecionar o herói. Se o ponto faltar, não for numérico, não for finito, estiver fora do mapa ou bloqueado, o herói vai para o ponto livre de `free_spawn()`. Heróis antigos sem `last_pos` continuam a começar na praça.
+- Expedições e Cripta guardam a posição à parte (`_field`, chronicle), por isso não sobrescrevem `x`/`y` de Valedouro. A morte devolve o herói à praça (480,360) na hora, então ninguém regressa morto junto aos monstros.
+
+Testes executados em 20/12/2026, Windows, com TRONO_DATA_DIR temporário na pasta de rascunho:
+- test_position_restored_on_login: (900,610) é reposto; (-50,99999) cai num SPAWN_POINT. 59 testes da raiz passam (test_health com uvicorn local em 127.0.0.1:8000) e 3 do servidor também. A primeira execução sem servidor falhou só em test_health, como esperado.
+- Três perfis (tests/playtest_perfis.py, porta 8765): iniciante nível 2, lobos concluídos, preso 13 vezes ao andar em linha reta (ex. (723,302)). Pró nível 4, lobos concluídos, floresta pronta, Guardião vencido no nível 3 sem mortes. Casual nível 2 e reconexão com a mesma posição, (409,453) → (409,453). Sem tracebacks no servidor.
+- O cliente Godot não mudou e não foi executado. Falta ver em janela que a câmara e o desenho entram bem num ponto fora da praça. _track_actor salta direto acima de 96 px.
+
+Ainda não publicado. Precisa de autorização expressa: commit no clone de publicação, push e confirmação por git ls-remote.
+
+## Título da janela · 20/12/2026
+
+Pedido do usuário: a janela deve chamar-se "Crónicas do Trono Fragmentado". O Windows recusou renomear a pasta por estar em uso, e a pasta não precisa de mudar: o título vem do projeto.
+
+Código encontrado: client/project.godot tinha config/name="Cronicas do Trono Fragmentado - MVP" (sem acento). main.gd, ao receber "welcome", impunha "Crónicas do Trono Fragmentado · MVP <versão>".
+
+Alterações:
+1. project.godot: config/name="Crónicas do Trono Fragmentado". Como o Godot deriva a pasta user:// do config/name, e isso deixaria órfãs a sessão e o herói lembrado, foram acrescentados config/use_custom_user_dir=true e config/custom_user_dir_name="Cronicas do Trono Fragmentado - MVP", a pasta antiga. Os dados dos jogadores ficam onde estavam.
+2. main.gd (~linha 2427): window_set_title("Crónicas do Trono Fragmentado"), sem sufixo de versão.
+
+Teste executado: verificar_cliente.gd no Godot 4.7.2 Windows, 187 recursos, TRONO_CENA_OK, saída 0. A janela não foi aberta; confirme o título visualmente. Pastas e repositório mantêm o nome TronoFragmentado. Não publicado: precisa de autorização e de copiar as duas alterações para o clone C:\Projects\TronoFragmentado_publicar_8_12.
 
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 
