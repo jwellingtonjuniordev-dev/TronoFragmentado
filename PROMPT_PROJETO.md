@@ -211,19 +211,24 @@ Testes de 20/12/2026: 71 testes da raiz passam, exceto test_health (sem servidor
 
 Publicado com autorização do usuário em 20/12/2026: commit bfe0af1 na branch integracao/mvp-1.1.0.8.12 (capuz e gola, arte de cenário e personagens femininos), remoto confirmado por git ls-remote. test_health passou com um servidor temporário na porta 8000 (dados descartáveis, encerrado depois): 71 testes da raiz passam. Falta rever no jogo, e a publicação seguinte exige nova autorização: criação de personagem, loja, teclas 3 e 5, capuz e gola, cenário de dia, heroínas das três classes em câmara normal.
 
-## Heroína = Spritesheet Aventureira · 20/12/2026 (local, não publicado)
+## Heroína = Spritesheet Aventureira · 20/12/2026
 
-Pedido do usuário: usar o spritesheet que criou (Downloads, "Spritesheet Aventureira.png") como personagem feminino e equipar os itens de todas as classes. Substitui a heroína baseada na Tessa e as versões anteriores.
+Pedido do usuário: usar o spritesheet que criou (Downloads, "Spritesheet Aventureira.png") como personagem feminino; depois de aprovado e publicado, as vestimentas das heroínas devem parecer as dos heróis, desenhadas se necessário.
 
-Código encontrado: folha de 1774×887, 8 colunas (marcha) × 4 linhas (frente, costas, esquerda, direita), células de ~222 px, com restos vermelhos no alfa junto ao contorno; quadros 0 e 7 de frente/costas têm os pés juntos; de lado o quadro 5 tem os pés juntos.
-Alterações:
-1. tools/encaixes/heroina_aventureira.py (Pillow) limpa cada célula (alfa duro, remove vermelho, maior peça ligada), reduz com a mesma escala (0,529) e assenta os pés em y=106 de uma célula de 96×112. Grava client/assets/visual110/hero_heroina.png, 768×448, 8 colunas. A folha original está em tools/encaixes/originais_heroina (não publicar).
-2. client/scripts/hero_rig_f.gd: mãos por direção (sem variação por quadro), aljava, marcha [1,2,3,4,5,6,7,0] a 16 quadros/s e repouso por direção [0,0,5,5]. main.gd `_draw_equipped_hero` usa estes dados quando gender é feminino; o golpe do Guerreiro usa o quadro 3. Heroínas nunca usam as armaduras pintadas do Guerreiro nem o traje do Sino do Arqueiro (corpos masculinos).
-3. worn_outfits.gd `build_heroina`: todas as armaduras recolorem o gibão e a saia (couro/oliva) com a cor do material, o cachecol com o detalhe e as mangas creme com o debrum (metálico nas armaduras de placas, pela tabela DESIGNS, que vem dos ícones). Cabelo, pele, luvas e botas ficam. Armas, escudos, aljavas e orbes usam o mesmo desenho dos heróis.
-4. Removidos tessa_feminino.py, heroina_tessa.py e corpos_femininos.py (obsoletos).
-Limites: a armadura é só uma recoloração, sem ombreiras, capuz ou capa; as pernas mostram alguns píxeis de pele onde a saia termina; as mãos das armas foram posicionadas a olho na galeria e os 8 quadros usam o mesmo ponto. Sem armadura, a heroína aparece com a roupa original do spritesheet.
+Código encontrado: folha de 1774×887, 8 colunas (marcha) × 4 linhas (frente, costas, esquerda, direita), com restos vermelhos no alfa; quadros 0 e 7 de frente/costas têm os pés juntos, de lado o quadro 5.
+Publicado, commit d21c9fa (remoto confirmado por git ls-remote), com autorização do usuário:
+1. tools/encaixes/heroina_aventureira.py (Pillow) limpa e reduz a folha (escala 0,529, pés em y=106) para client/assets/visual110/hero_heroina.png, 768×448. A folha original está em tools/encaixes/originais_heroina (fora do repositório).
+2. client/scripts/hero_rig_f.gd: mãos por direção, aljava, marcha [1,2,3,4,5,6,7,0] a 16 quadros/s, repouso por direção [0,0,5,5]. main.gd usa isto quando gender é feminino; heroínas nunca usam os corpos pintados masculinos. Removidos os corpos femininos antigos (Tessa, corpo estreitado).
+3. worn_outfits.gd `build_heroina`: recolore gibão, saia, cachecol e mangas com as cores da tabela DESIGNS (vem dos ícones).
 
-Testes em 20/12/2026 (Windows, dados e servidores descartáveis): verificar_cliente 214 recursos, saída 0. Godot 4.7.2 com TEST_FEMALE: cenário padrão das 3 classes, TEST_PLAZA, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS saem com 0, sem erro. PERFIS_GENDER=feminino tests/playtest_perfis.py com novato01, speedrunner e domingueira: sem findings novos nem tracebacks; iniciante nível 2, pró nível 4 com lobos concluídos e floresta ativa, casual nível 2. Testes Python não repetidos (o servidor não mudou; na rodada anterior 71 testes, exceto test_health e test_websocket_auth por ambiente). Galerias GENDER=feminino e GENDER=feminino GALLERY=armaduras revistas: as 24 armaduras mudam de cor. Não visto em jogo com janela.
+Segunda parte, vestimentas como as dos heróis (commit seguinte, ver fim da secção): client/scripts/heroine_outfits.gd pinta por código, por cima da recoloração, formas medidas em cada quadro (o centro do tronco é calculado por quadro, por isso acompanham a marcha). Contorno escuro em cada peça. WornOutfits.build_heroina chama-o (por load, para evitar preload circular; o emblema vem de WornOutfits._emblem_pixel com y−6).
+- plate/royal/stone (ferro, pedra, placas reais, trono, Sino, Bastião, Guarda, Couraça do Eco): peitoral sombreado com debrum e nervura, ombreiras, escarcelas de três placas, grevas (pernas descobertas viram metal), capa (cor de detalhe nas de placas, material escuro nas reais; de lado só aparece onde não há corpo), emblema do ícone no peito.
+- jerkin/scout (couro, Explorador, Batedor, cacador, couro batido): ombreiras de couro, cinto e emblema/correias.
+- hood (Sombra Verde, Sino Partido, Patrulheiro): capuz com abertura para o rosto, cachecol e ponta nas costas, ombreiras pequenas. É o capuz do herói adaptado à cabeça maior.
+- robe/cloak/fur_cloak (Veste, Manto do Eco, das Estrelas, do Sino, de seda, do Conjurador, do Arquimago): veste longa até às botas com abertura central, gola larga e jóia nos mantos, barra com debrum.
+Limites: continuam a ser formas pintadas por código, mais simples e mais retas do que os trajes pintados do Guerreiro; o capuz parece um barrete redondo por cima do cabelo volumoso; nas armaduras de placas as luvas e a arma ficam por cima das ombreiras; os 8 quadros usam o mesmo ponto de mão. Não visto em jogo com janela.
+
+Testes em 20/12/2026 (Windows, dados e servidores descartáveis): verificar_cliente 214 recursos (só PNG e WAV contam), saída 0. Godot 4.7.2: cenário padrão com TEST_FEMALE e sem, TEST_PLAZA, TEST_FIELD, TEST_FIELD_NAV e TEST_MAPS femininos saem com 0, sem erro de script. PERFIS_GENDER=feminino com novato01, speedrunner e domingueira (três execuções ao longo da sessão): sem findings, sem tracebacks, iniciante nível 2, casual nível 2, pró nível 3-4. Testes Python não repetidos (o servidor não mudou). Revisão visual: GENDER=feminino tests/equip_gallery.gd e GENDER=feminino GALLERY=armaduras mostram as 24 armaduras.
 
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 

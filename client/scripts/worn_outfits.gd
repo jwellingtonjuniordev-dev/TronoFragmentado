@@ -92,6 +92,8 @@ static func build_heroina(body: Texture2D, item: String) -> Texture2D:
 				tone = _shade(material, lum, 0.36)           # gibão de couro e luvas
 			if tone.a > 0.0:
 				out.set_pixel(x, y, tone)
+	var emblem_test := Callable(load("res://scripts/worn_outfits.gd"), "_emblem_pixel")
+	load("res://scripts/heroine_outfits.gd").paint(out, source, design, item, emblem_test)
 	return ImageTexture.create_from_image(out)
 
 
