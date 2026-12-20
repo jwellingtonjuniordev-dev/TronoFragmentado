@@ -317,6 +317,23 @@ ITEMS.update({
     'Manto do Sino Partido': {'slot':'armor', 'attack':0, 'defense':30, 'price':0},
 })
 
+# Loja de Mago e Arqueiro: três níveis (1-5, 12, 20) de arma, armadura e item de mão.
+NEW_CASTER_RANGER_GEAR = {
+    'Arco de cacador':      ('weapon', 15, 0, 380, 5),   'Arco composto':        ('weapon', 24, 0, 900, 12),
+    'Arco longo de teixo':  ('weapon', 33, 0, 1700, 20), 'Colete de cacador':     ('armor', 0, 13, 480, 5),
+    'Colete de couro batido': ('armor', 0, 19, 1050, 12), 'Colete do Patrulheiro': ('armor', 0, 26, 2000, 20),
+    'Aljava de couro':      ('offhand', 0, 6, 300, 5),   'Aljava reforcada':      ('offhand', 0, 12, 900, 12),
+    'Cajado de carvalho':   ('weapon', 16, 0, 380, 5),   'Cajado de cristal':     ('weapon', 25, 0, 900, 12),
+    'Cajado do Arquimago':  ('weapon', 34, 0, 1700, 20), 'Veste de seda':         ('armor', 0, 10, 450, 5),
+    'Manto do Conjurador':  ('armor', 0, 16, 1000, 12),  'Manto do Arquimago':    ('armor', 0, 23, 1900, 20),
+    'Orbe de vidro':        ('offhand', 0, 6, 300, 5),   'Orbe do Vidente':       ('offhand', 0, 12, 900, 12),
+}
+for _name, (_slot, _atk, _def, _price, _lvl) in NEW_CASTER_RANGER_GEAR.items():
+    ITEMS[_name] = {'slot': _slot, 'attack': _atk, 'defense': _def, 'price': _price}
+    CLASS_EXCLUSIVE_ITEMS[_name] = ('Arqueiro' if any(k in _name for k in ('Arco', 'Colete', 'Aljava')) else 'Mago')
+    EQUIPMENT_LEVEL_REQUIREMENTS[_name] = _lvl
+    SELL_PRICES[_name] = _price // 2
+
 SELL_PRICES.update({name: ITEMS[name]['price']//2 for name in SMITH_STOCK if name not in SELL_PRICES})
 
 # MVP 1.0.6.1: explicit tradeable loot/materials, consumables and craft gear.
@@ -446,7 +463,7 @@ def init_db():
     init_accounts(DB_PATH)
 
 
-SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey','guild','social')
+SAVE_FIELDS = ('hp','max_hp','level','xp','gold','inventory','quest','kills','equipment','name','opened_chests','chest_cooldowns','forest_quest','forest_quest_chests','guardian_quest','guardian_quest_kills','crypt_quest','crypt_raiders','dungeon_stage','dungeon_claimed','gather_cooldowns','gather_positions','professions','subclass_tool','upgrade_levels','gear_bag','gear_equipped','gear_migrated','bank_items','bank_gear','bank_intro_done','bank_supply_progress','bank_supply_done','bell_echo_quest','rune_ruins_quest','rune_watch_quest','rune_watch_kills','sentinel_quest','sentinel_kills','storm_quest','valedouro_marks_step','combat_class','mana','max_mana','mana_potion_starter','skill_mastery','skill_tree','attributes','attribute_hp_bonus','crypt_dry_streak','crypt_repeat_clears','chronicle','journey','guild','social')
 
 def character_row(p):
     sync_level_mana(p)
@@ -885,6 +902,21 @@ VALEDOURO_REWARD_XP = 220
 VALEDOURO_REWARD_GOLD = 240
 
 
+SENTINEL_QUEST_KILLS = 5
+SENTINEL_REWARD = (280, 320)   # XP, ouro
+STORM_REWARD = (500, 600)
+
+
+def grant_reward(p, xp, gold):
+    p['xp'] += xp
+    p['gold'] += gold
+    while p['xp'] >= p['level'] * 100:
+        p['xp'] -= p['level'] * 100
+        p['level'] += 1
+        p['max_hp'] += 10
+        p['hp'] = p['max_hp']
+
+
 def valedouro_marks_profile(p):
     if p.get('rune_watch_quest') != 'completed':
         return {}
@@ -935,6 +967,8 @@ def interact_valedouro_marks(p):
             'A rota de abastecimento voltará a servir Valedouro! '
             f'Recebeste {VALEDOURO_REWARD_XP} XP e {VALEDOURO_REWARD_GOLD} ouro.'
         )
+    if step == 4 and not (p.get('sentinel_quest') == 'completed' and p.get('storm_quest') == 'completed'):
+        return None   # a conversa segue para as missões seguintes de Tessa
     return 'Tessa', valedouro_marks_profile(p)['goal']
 
 
@@ -961,7 +995,7 @@ async def status(pid):
                          'gold': p['gold'], 'mana':p.get('mana',100), 'max_mana':p.get('max_mana',100), 'inventory': p['inventory'],
                          'valedouro_marks': valedouro_marks_profile(p),
                          'quest': p['quest'], 'kills': p['kills'], 'equipment':p['equipment'],
-                         'name':p['name'], 'combat_class':p.get('combat_class','Guerreiro'), 'skill_mastery':p.get('skill_mastery',{}), 'skill_tree':p.get('skill_tree',{}), 'opened_chests':p.get('opened_chests', []), 'chest_cooldowns':p.get('chest_cooldowns', {}), 'forest_quest':p.get('forest_quest', 'locked'), 'forest_quest_chests':p.get('forest_quest_chests', []), 'guardian_quest':p.get('guardian_quest','locked'), 'guardian_quest_kills':p.get('guardian_quest_kills',0), 'crypt_quest':p.get('crypt_quest','locked'), 'crypt_raiders':p.get('crypt_raiders',0), 'dungeon_stage':p.get('dungeon_run_stage',p.get('dungeon_stage',0)) if p.get('dungeon_active') else p.get('dungeon_stage',0), 'dungeon_claimed':p.get('dungeon_claimed',False), 'dungeon_active':p.get('dungeon_active',False), 'dungeon_enemy_hp':p.get('dungeon_enemy_hp',0), 'dungeon_boss_phase':(3 if int(p.get('dungeon_enemy_hp',260)) <= 85 else (2 if int(p.get('dungeon_enemy_hp',260)) <= 170 else 1)) if int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) == 3 else 0, 'dungeon_enemy_attack_in':max(0.0, float(p.get('dungeon_enemy_next_hit',0.0))-time.monotonic()), 'dungeon_special_cells':p.get('dungeon_special_cells',[]), 'dungeon_special_in':max(0.0,float(p.get('dungeon_special_fire_at',0.0))-time.monotonic()) if p.get('dungeon_special_cells') else 0.0, 'dungeon_pos':p.get('dungeon_pos',list(CRYPT_HERO_START)), 'dungeon_enemy_pos':p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START)), 'dungeon_enemy_name':CRYPT_NAMES[min(3,max(0,int(p.get('dungeon_run_stage',p.get('dungeon_stage',0)))))], 'gather_cooldowns':p.get('gather_cooldowns', {}), 'subclass_tool':p.get('subclass_tool'), 'upgrade_levels':p.get('upgrade_levels',{}), 'gear_equipped':p.get('gear_equipped',{}), 'gear_bag':p.get('gear_bag',[]), 'bank_items':p.get('bank_items',{}), 'bank_gear':p.get('bank_gear',[]), 'bank_intro_done':p.get('bank_intro_done',False), 'bank_supply_progress':p.get('bank_supply_progress',{}), 'bank_supply_done':p.get('bank_supply_done',False), 'bell_echo_quest':p.get('bell_echo_quest','locked'), 'rune_ruins_quest':p.get('rune_ruins_quest','locked'), 'rune_watch_quest':p.get('rune_watch_quest','locked'), 'rune_watch_kills':p.get('rune_watch_kills',0), 'professions':{k:profession_progress(int(p.get('professions', {}).get(k, 0))) for k in ('lenhador','mineiro','herbalista')}, 'resource_nodes':available_nodes(p), 'server_time':time.time(), 'attack':17+p['level']*3+bonuses(p)[0], 'defense':bonuses(p)[1]})
+                         'name':p['name'], 'combat_class':p.get('combat_class','Guerreiro'), 'skill_mastery':p.get('skill_mastery',{}), 'skill_tree':p.get('skill_tree',{}), 'opened_chests':p.get('opened_chests', []), 'chest_cooldowns':p.get('chest_cooldowns', {}), 'forest_quest':p.get('forest_quest', 'locked'), 'forest_quest_chests':p.get('forest_quest_chests', []), 'guardian_quest':p.get('guardian_quest','locked'), 'guardian_quest_kills':p.get('guardian_quest_kills',0), 'crypt_quest':p.get('crypt_quest','locked'), 'crypt_raiders':p.get('crypt_raiders',0), 'dungeon_stage':p.get('dungeon_run_stage',p.get('dungeon_stage',0)) if p.get('dungeon_active') else p.get('dungeon_stage',0), 'dungeon_claimed':p.get('dungeon_claimed',False), 'dungeon_active':p.get('dungeon_active',False), 'dungeon_enemy_hp':p.get('dungeon_enemy_hp',0), 'dungeon_boss_phase':(3 if int(p.get('dungeon_enemy_hp',260)) <= 85 else (2 if int(p.get('dungeon_enemy_hp',260)) <= 170 else 1)) if int(p.get('dungeon_run_stage',p.get('dungeon_stage',0))) == 3 else 0, 'dungeon_enemy_attack_in':max(0.0, float(p.get('dungeon_enemy_next_hit',0.0))-time.monotonic()), 'dungeon_special_cells':p.get('dungeon_special_cells',[]), 'dungeon_special_in':max(0.0,float(p.get('dungeon_special_fire_at',0.0))-time.monotonic()) if p.get('dungeon_special_cells') else 0.0, 'dungeon_pos':p.get('dungeon_pos',list(CRYPT_HERO_START)), 'dungeon_enemy_pos':p.get('dungeon_enemy_pos',list(CRYPT_ENEMY_START)), 'dungeon_enemy_name':CRYPT_NAMES[min(3,max(0,int(p.get('dungeon_run_stage',p.get('dungeon_stage',0)))))], 'gather_cooldowns':p.get('gather_cooldowns', {}), 'subclass_tool':p.get('subclass_tool'), 'upgrade_levels':p.get('upgrade_levels',{}), 'gear_equipped':p.get('gear_equipped',{}), 'gear_bag':p.get('gear_bag',[]), 'bank_items':p.get('bank_items',{}), 'bank_gear':p.get('bank_gear',[]), 'bank_intro_done':p.get('bank_intro_done',False), 'bank_supply_progress':p.get('bank_supply_progress',{}), 'bank_supply_done':p.get('bank_supply_done',False), 'bell_echo_quest':p.get('bell_echo_quest','locked'), 'rune_ruins_quest':p.get('rune_ruins_quest','locked'), 'rune_watch_quest':p.get('rune_watch_quest','locked'), 'rune_watch_kills':p.get('rune_watch_kills',0), 'sentinel_quest':p.get('sentinel_quest','locked'), 'sentinel_kills':p.get('sentinel_kills',0), 'storm_quest':p.get('storm_quest','locked'), 'professions':{k:profession_progress(int(p.get('professions', {}).get(k, 0))) for k in ('lenhador','mineiro','herbalista')}, 'resource_nodes':available_nodes(p), 'server_time':time.time(), 'skill_book':skill_book(p), 'attack':17+p['level']*3+bonuses(p)[0], 'defense':bonuses(p)[1]})
 
 # MVP 0.9.7: vantagens e resistencias calculadas exclusivamente no servidor.
 # Multiplicadores aplicam-se apenas as habilidades exclusivas de classe.
@@ -974,6 +1008,115 @@ CLASS_DAMAGE_AFFINITY = {
 
 def class_affinity(kind, combat_class):
     return CLASS_DAMAGE_AFFINITY.get(kind, {}).get(combat_class, 1.0)
+
+
+# ---- Habilidades (teclas 1, 2, 3 e 5; a 4 é a especialização) ----
+# Recarga: 3 s nas habilidades normais, 4,5 s nas mais fortes. Mana reduzida em relação à 1.1.0.8.12.
+ARCANE_SKILL_CD, ARCANE_SKILL_MANA = 3.0, 10
+CLASS_SKILL_CD, CLASS_SKILL_MANA = 4.5, 16
+RAGE_DAMAGE_MULT = 1.25
+MANA_REGEN_PER_PULSE = 3          # a cada 2 s com o herói vivo e fora da Cripta
+# slot -> especificação. center: 'target' = área à volta do alvo; 'self' = à volta do herói.
+EXTRA_SKILLS = {
+    'Guerreiro': {
+        3: dict(id='giro', label='Giro Cortante', mult=1.35, range=95, cd=3.0, mana=12, center='self', radius=95, max_targets=5),
+        5: dict(id='brado', label='Brado de Guerra', mult=0.0, range=0, cd=4.5, mana=14, buff=True),
+    },
+    'Mago': {
+        3: dict(id='raio_gelido', label='Raio Gelido', mult=1.45, range=135, cd=3.0, mana=10, slow=3.5),
+        5: dict(id='nova_arcana', label='Nova Arcana', mult=1.60, range=110, cd=4.5, mana=20, center='self', radius=110, max_targets=6),
+    },
+    'Arqueiro': {
+        3: dict(id='chuva_flechas', label='Chuva de Flechas', mult=1.25, range=150, cd=3.0, mana=12, center='target', radius=90, max_targets=4),
+        5: dict(id='disparo_mortal', label='Disparo Mortal', mult=2.60, range=160, cd=4.5, mana=18, execute=0.30),
+    },
+}
+
+
+def skill_book(p):
+    cls = p.get('combat_class', 'Guerreiro')
+    book = [{'key': 1, 'label': 'Golpe Arcano', 'cd': ARCANE_SKILL_CD, 'mana': ARCANE_SKILL_MANA},
+            {'key': 2, 'label': {'Guerreiro': 'Corte Heroico', 'Mago': 'Explosao Arcana', 'Arqueiro': 'Flecha Precisa'}.get(cls, 'Corte Heroico'),
+             'cd': CLASS_SKILL_CD, 'mana': CLASS_SKILL_MANA}]
+    for slot, spec in sorted(EXTRA_SKILLS.get(cls, {}).items()):
+        book.append({'key': slot, 'label': spec['label'], 'cd': spec['cd'], 'mana': spec['mana']})
+    return book
+
+
+def regen_mana(p):
+    if p.get('name') and p.get('hp', 0) > 0 and not p.get('dungeon_active'):
+        p['mana'] = min(p.get('max_mana', 100), p.get('mana', 0) + MANA_REGEN_PER_PULSE)
+
+
+async def cast_extra_skill(pid, p, slot):
+    cls = p.get('combat_class', 'Guerreiro')
+    spec = EXTRA_SKILLS.get(cls, {}).get(slot)
+    if not spec or p['hp'] <= 0 or not p.get('name') or p.get('dungeon_active'):
+        return
+    now = time.monotonic()
+    ready = p.setdefault('skill_ready_at', {})
+    remaining = ready.get(slot, 0.0) - now
+    if remaining > 0:
+        await send(pid, {'type': 'notice', 'text': f"{spec['label']} disponivel em {remaining:.1f}s."})
+        return
+    if not p.get('equipment', {}).get('weapon') and not p.get('gear_equipped', {}).get('weapon'):
+        await send(pid, {'type': 'notice', 'text': 'Equipa uma arma para usar habilidades especiais.'})
+        return
+    target = None
+    if not spec.get('buff'):
+        candidates = [m for m in monsters.values() if m['alive'] and distance(p, m) <= spec['range']]
+        if not candidates:
+            await send(pid, {'type': 'notice', 'text': 'Nenhum inimigo ao alcance (%d px).' % spec['range']})
+            return
+        target = min(candidates, key=lambda enemy: distance(p, enemy))
+    if p.get('mana', 100) < spec['mana']:
+        await send(pid, {'type': 'notice', 'text': f"Mana insuficiente: precisas de {spec['mana']} MP. Usa J."})
+        return
+    p['mana'] = p.get('mana', 100) - spec['mana']
+    ready[slot] = now + spec['cd']
+    p['last_attack'] = now
+    if spec.get('buff'):
+        healed = min(p['max_hp'] - p['hp'], max(1, round(p['max_hp'] * 0.15)))
+        p['hp'] += healed
+        p['rage_until'] = now + 6.0
+        await broadcast({'type': 'skill_cast', 'x': p['x'], 'y': p['y'], 'source_x': p['x'], 'source_y': p['y'], 'attacker_id': pid,
+                         'damage': 0, 'class_skill': True, 'class_name': cls, 'label': spec['label'], 'cooldown': spec['cd'], 'slot': slot})
+        await send(pid, {'type': 'item_float', 'x': p['x'], 'y': p['y'] - 32, 'text': f'+{healed} HP | +25% dano 6s'})
+        await status(pid)
+        return
+    base = max(1, 17 + p['level'] * 3 + bonuses(p)[0])
+    if p.get('rage_until', 0) > now:
+        base = max(1, round(base * RAGE_DAMAGE_MULT))
+    base = max(1, round(base * spec['mult']))
+    targets = [target]
+    if spec.get('radius'):
+        centre = p if spec.get('center') == 'self' else target
+        pool = [m for m in monsters.values() if m['alive'] and m['id'] != target['id']
+                and math.hypot(m['x'] - centre['x'], m['y'] - centre['y']) <= spec['radius']]
+        pool.sort(key=lambda m: math.hypot(m['x'] - centre['x'], m['y'] - centre['y']))
+        targets.extend(pool[:spec['max_targets'] - 1])
+        if spec.get('center') == 'self':
+            # À volta do herói: o alvo principal também tem de estar no raio.
+            targets = [m for m in targets if math.hypot(m['x'] - p['x'], m['y'] - p['y']) <= spec['radius'] + 1.0] or [target]
+    await broadcast({'type': 'skill_cast', 'x': target['x'], 'y': target['y'], 'source_x': p['x'], 'source_y': p['y'], 'attacker_id': pid,
+                     'damage': base, 'class_skill': True, 'class_name': cls, 'label': spec['label'], 'cooldown': spec['cd'], 'slot': slot})
+    for index, m in enumerate(targets):
+        damage = base if index == 0 else max(1, round(base * 0.7))
+        damage = max(1, round(damage * class_affinity(m['kind'], cls)))
+        if spec.get('execute') and m['hp'] <= m['max_hp'] * spec['execute']:
+            damage = max(1, round(damage * 1.35))
+        if spec.get('slow') and m['hp'] > damage:
+            m.setdefault('effects', {})['slow'] = {'until': now + (spec['slow'] * 0.5 if m['kind'] in ('guardiao', 'guardiao_tempestade') else spec['slow'])}
+        m['hp'] = max(0, m['hp'] - damage)
+        await send(pid, {'type': 'notice', 'text': f'{monster_name(m["kind"])}: -{damage} HP'})
+        await broadcast({'type': 'combat_hit', 'target_id': m['id'], 'x': m['x'], 'y': m['y'], 'damage': damage, 'attacker_id': pid, 'critical': False, 'skill': True})
+        if m['hp'] == 0:
+            m['alive'] = False
+            m['respawn_at'] = now + (300 if m['kind'] == 'guardiao_tempestade' else (180 if m['kind'] == 'guardiao' else 9))
+            await award_monster_kill(pid, p, m)
+    save_character(p)
+    await status(pid)
+    await broadcast({'type': 'monsters', 'monsters': public_monsters()})
 
 
 async def award_monster_kill(pid, p, m):
@@ -1027,6 +1170,14 @@ async def award_monster_kill(pid, p, m):
         if p['rune_watch_kills'] >= 5:
             p['rune_watch_quest'] = 'ready'
             await send(pid, {'type':'notice','text':'Vigilia das Runas: 5 saqueadores derrotados. Regressa a Tessa!'})
+    if m['kind'] == 'sentinela_runica' and p.get('sentinel_quest') == 'active':
+        p['sentinel_kills'] = min(SENTINEL_QUEST_KILLS, int(p.get('sentinel_kills', 0)) + 1)
+        if p['sentinel_kills'] >= SENTINEL_QUEST_KILLS:
+            p['sentinel_quest'] = 'ready'
+            await send(pid, {'type':'notice','text':f'Sentinelas Runicas: {SENTINEL_QUEST_KILLS} derrotadas. Regressa a Tessa!'})
+    if m['kind'] == 'guardiao_tempestade' and p.get('storm_quest') == 'active':
+        p['storm_quest'] = 'ready'
+        await send(pid, {'type':'notice','text':'Guardião do Sino Partido derrotado! Regressa a Tessa.'})
     if m['kind']=='lobo' and p['quest']=='active': p['kills']+=1
     while p['xp']>=p['level']*100:
         p['xp']-=p['level']*100; p['level']+=1; p['max_hp']+=10; p['hp']=p['max_hp']
@@ -1223,6 +1374,7 @@ async def simulation():
         if tick_count % 10 == 0:
             for active_pid in list(connections):
                 if active_pid in players:
+                    regen_mana(players[active_pid])
                     await status(active_pid)
         now = time.monotonic()
         # A cada 0.4 s, cada inimigo da Cripta aproxima-se do heroi.
@@ -1384,7 +1536,7 @@ async def socket(ws: WebSocket):
     p = {'id':pid, 'x':480., 'y':360., 'hp':100, 'max_hp':100, 'level':1, 'xp':0,
          'gold':0, 'inventory':{}, 'quest':'not_started', 'kills':0,
          'facing':'down', 'walking':False, 'last_attack':0.,
-         'name':'', 'attribute_hp_bonus':0, 'attributes':{key:5 for key in ATTRIBUTES}, 'equipment':dict(DEFAULT_EQUIPMENT), 'opened_chests':[], 'chest_cooldowns':{}, 'forest_quest':'locked', 'forest_quest_chests':[], 'guardian_quest':'locked', 'guardian_quest_kills':0, 'crypt_quest':'locked', 'crypt_raiders':0, 'dungeon_stage':0, 'dungeon_claimed':False, 'crypt_dry_streak':0, 'crypt_repeat_clears':0, 'gather_cooldowns':{}, 'gather_positions':{}, 'professions':{'lenhador':0,'mineiro':0,'herbalista':0}, 'subclass_tool':None, 'upgrade_levels':{}, 'gear_bag':[], 'gear_equipped':{}, 'gear_migrated':False, 'bank_items':{}, 'bank_gear':[], 'bank_intro_done':False, 'bank_supply_progress':{}, 'bank_supply_done':False, 'bell_echo_quest':'locked', 'rune_ruins_quest':'locked', 'rune_watch_quest':'locked', 'rune_watch_kills':0, 'valedouro_marks_step':0, 'combat_class':'Guerreiro', 'mana':100, 'max_mana':100, 'mana_potion_starter':False, 'skill_mastery':{}, 'skill_tree':{}}
+         'name':'', 'attribute_hp_bonus':0, 'attributes':{key:5 for key in ATTRIBUTES}, 'equipment':dict(DEFAULT_EQUIPMENT), 'opened_chests':[], 'chest_cooldowns':{}, 'forest_quest':'locked', 'forest_quest_chests':[], 'guardian_quest':'locked', 'guardian_quest_kills':0, 'crypt_quest':'locked', 'crypt_raiders':0, 'dungeon_stage':0, 'dungeon_claimed':False, 'crypt_dry_streak':0, 'crypt_repeat_clears':0, 'gather_cooldowns':{}, 'gather_positions':{}, 'professions':{'lenhador':0,'mineiro':0,'herbalista':0}, 'subclass_tool':None, 'upgrade_levels':{}, 'gear_bag':[], 'gear_equipped':{}, 'gear_migrated':False, 'bank_items':{}, 'bank_gear':[], 'bank_intro_done':False, 'bank_supply_progress':{}, 'bank_supply_done':False, 'bell_echo_quest':'locked', 'rune_ruins_quest':'locked', 'rune_watch_quest':'locked', 'rune_watch_kills':0, 'sentinel_quest':'locked', 'sentinel_kills':0, 'storm_quest':'locked', 'valedouro_marks_step':0, 'combat_class':'Guerreiro', 'mana':100, 'max_mana':100, 'mana_potion_starter':False, 'skill_mastery':{}, 'skill_tree':{}}
     for candidate in [(480.,360.), (480.,395.), (440.,395.), (520.,395.), (480.,430.), (440.,430.)]:
         if not blocked(*candidate, ignore_id=pid):
             p['x'],p['y'] = candidate
@@ -1532,6 +1684,9 @@ async def socket(ws: WebSocket):
                 p.setdefault('rune_ruins_quest', 'locked')
                 p.setdefault('rune_watch_quest', 'locked')
                 p.setdefault('rune_watch_kills', 0)
+                p.setdefault('sentinel_quest', 'locked')
+                p.setdefault('sentinel_kills', 0)
+                p.setdefault('storm_quest', 'locked')
                 p.setdefault('skill_mastery', {})
                 p.setdefault('skill_tree', {})
                 p['crypt_dry_streak'] = max(0, min(7, int(p.get('crypt_dry_streak', 0))))
@@ -2246,6 +2401,33 @@ async def socket(ws: WebSocket):
                     save_character(p)
                     await status(pid)
                     await send(pid, {'type':'npc','name':'Tessa','text':'Vigilia das Runas concluida! Recebeste 300 XP e 350 ouro. A inscricao esta protegida.'})
+                elif p.get('valedouro_marks_step', 0) >= 4 and p.get('sentinel_quest', 'locked') == 'locked':
+                    p['sentinel_quest'] = 'active'
+                    p['sentinel_kills'] = 0
+                    save_character(p)
+                    await status(pid)
+                    await send(pid, {'type':'npc','name':'Tessa','text':f'As Sentinelas Runicas despertaram junto as ruinas. Derrota {SENTINEL_QUEST_KILLS} delas e regressa a mim.'})
+                elif p.get('sentinel_quest') == 'active':
+                    await send(pid, {'type':'npc','name':'Tessa','text':f'Sentinelas Runicas: {int(p.get("sentinel_kills",0))}/{SENTINEL_QUEST_KILLS} derrotadas.'})
+                elif p.get('sentinel_quest') == 'ready':
+                    p['sentinel_quest'] = 'completed'
+                    grant_reward(p, *SENTINEL_REWARD)
+                    save_character(p)
+                    await status(pid)
+                    await send(pid, {'type':'npc','name':'Tessa','text':f'Sentinelas Runicas concluida! Recebeste {SENTINEL_REWARD[0]} XP e {SENTINEL_REWARD[1]} ouro. Resta o Guardião do Sino Partido.'})
+                elif p.get('sentinel_quest') == 'completed' and p.get('storm_quest', 'locked') == 'locked':
+                    p['storm_quest'] = 'active'
+                    save_character(p)
+                    await status(pid)
+                    await send(pid, {'type':'npc','name':'Tessa','text':'O Guardião do Sino Partido ronda o Planalto da Tempestade, a leste. Derrota-o e regressa a mim. Leva poções e, se puderes, um companheiro.'})
+                elif p.get('storm_quest') == 'active':
+                    await send(pid, {'type':'npc','name':'Tessa','text':'O Guardião do Sino Partido ainda ronda o Planalto da Tempestade. Derrota-o e regressa a mim.'})
+                elif p.get('storm_quest') == 'ready':
+                    p['storm_quest'] = 'completed'
+                    grant_reward(p, *STORM_REWARD)
+                    save_character(p)
+                    await status(pid)
+                    await send(pid, {'type':'npc','name':'Tessa','text':f'O Guardião do Sino Partido caiu! Recebeste {STORM_REWARD[0]} XP e {STORM_REWARD[1]} ouro. Valedouro agradece.'})
                 elif p['quest']=='completed':
                     await send(pid,{'type':'npc','name':'Tessa','text':'Obrigada por protegeres a vila e explorares a floresta!'})
                 else:
@@ -2348,17 +2530,19 @@ async def socket(ws: WebSocket):
                     await send(pid, {'type':'item_float','x':p['x'],'y':p['y']-25,'text':f'{skill.upper()} NIVEL {new_level}!'})
                 save_character(p)
                 await status(pid)
+            elif kind == 'extra_skill':
+                await cast_extra_skill(pid, p, int(msg.get('slot', 0) or 0))
             elif kind in ('attack', 'skill', 'class_skill'):
                 now=time.monotonic()
                 special = kind in ('skill', 'class_skill')
                 class_special = kind == 'class_skill'
                 class_name_selected = p.get('combat_class', 'Guerreiro')
-                class_specs = {'Guerreiro': ('Corte Heroico', 1.85, 80, 7.0), 'Mago': ('Explosao Arcana', 2.30, 115, 7.0), 'Arqueiro': ('Flecha Precisa', 2.00, 145, 7.0)}
+                class_specs = {'Guerreiro': ('Corte Heroico', 1.85, 80, CLASS_SKILL_CD), 'Mago': ('Explosao Arcana', 2.30, 115, CLASS_SKILL_CD), 'Arqueiro': ('Flecha Precisa', 2.00, 145, CLASS_SKILL_CD)}
                 class_label, class_mult, class_range, class_cd = class_specs.get(class_name_selected, class_specs['Guerreiro'])
                 if p['hp'] <= 0: continue
                 if special:
                     # Cooldown is authoritative, per connected character, and cannot be bypassed by the client.
-                    remaining = (class_cd - (now - p.get('last_class_skill', -1e9))) if class_special else (9.0 - (now - p.get('last_skill', -1e9)))
+                    remaining = (class_cd - (now - p.get('last_class_skill', -1e9))) if class_special else (ARCANE_SKILL_CD - (now - p.get('last_skill', -1e9)))
                     if remaining > 0:
                         await send(pid, {'type':'notice','text':f'{class_label if class_special else "Golpe Arcano"} disponivel em {remaining:.1f}s.'})
                         continue
@@ -2381,7 +2565,7 @@ async def socket(ws: WebSocket):
                     m = matching[0]
                 else:
                     m=min(candidates,key=lambda enemy:distance(p,enemy))
-                mana_cost = (25 if class_special else 15) if special else 0
+                mana_cost = (CLASS_SKILL_MANA if class_special else ARCANE_SKILL_MANA) if special else 0
                 if p.get('mana', 100) < mana_cost:
                     await send(pid, {'type':'notice','text':f'Mana insuficiente: precisas de {mana_cost} MP. Usa J.'})
                     continue
@@ -2396,6 +2580,8 @@ async def socket(ws: WebSocket):
                 else:
                     p['last_attack'] = now
                 damage=max(1, 17+p['level']*3+bonuses(p)[0])
+                if p.get('rage_until', 0) > now:
+                    damage = max(1, round(damage * RAGE_DAMAGE_MULT))
                 traits = class_combat_traits(p)
                 critical_hit = (not special and traits['archer_critical'] > 0
                                 and random.random() < traits['archer_critical'])
@@ -2420,7 +2606,7 @@ async def socket(ws: WebSocket):
                             await send(pid, {'type':'notice','text':f'Maestria {mastery_key}: nivel {(hits + 1) // 8}! +{((hits + 1) // 8) * 5}% dano.'})
                     save_character(p)
                     await status(pid)
-                    await broadcast({'type':'skill_cast','x':m['x'],'y':m['y'],'source_x':p['x'],'source_y':p['y'],'attacker_id':pid,'damage':damage, 'class_skill':class_special, 'class_name':class_name_selected, 'label':class_label if class_special else 'GOLPE ARCANO', 'cooldown':class_cd if class_special else 9.0})
+                    await broadcast({'type':'skill_cast','x':m['x'],'y':m['y'],'source_x':p['x'],'source_y':p['y'],'attacker_id':pid,'damage':damage, 'class_skill':class_special, 'class_name':class_name_selected, 'label':class_label if class_special else 'GOLPE ARCANO', 'cooldown':class_cd if class_special else ARCANE_SKILL_CD, 'slot':2 if class_special else 1})
                 targets = [m]
                 if class_special and class_name_selected in ('Guerreiro', 'Mago'):
                     # Server-side area targeting; all enemies must be alive and within the cast range.

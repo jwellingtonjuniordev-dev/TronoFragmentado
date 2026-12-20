@@ -22,6 +22,12 @@ const DESIGNS := {
 	"Manto do Eco": ["robe", "445299", "fcc74a", "f5e183", "echo"],
 	"Manto das Estrelas": ["cloak", "4a56a3", "edb157", "fad67e", "moon"],
 	"Manto do Sino Partido": ["fur_cloak", "733d62", "f0c178", "fceeb9", "bell"],
+	"Colete de cacador": ["jerkin", "4c7a34", "d9e8b0", "3c5424", "straps"],
+	"Colete de couro batido": ["scout", "8a6446", "f0d2a0", "6c543c", "buckle"],
+	"Colete do Patrulheiro": ["hood", "2a8a70", "b8f0d0", "24846c", "leaf"],
+	"Veste de seda": ["robe", "58b8b8", "f4f0e0", "e0c070", "knot"],
+	"Manto do Conjurador": ["robe", "3fa878", "e8f4c0", "f0d878", "echo"],
+	"Manto do Arquimago": ["cloak", "c4574a", "f4d29a", "f0b470", "moon"],
 }
 
 # Inclinação das pernas e do quadril nos três fotogramas de marcha de cada lado.

@@ -21,6 +21,22 @@ var visual_icons := {
 
 # Icones oficiais recebidos na MVP 1.1.0.8.2.
 var official_item_icons := {
+	"Arco de cacador": preload("res://assets/icones/itens/arcos/arco_de_cacador.png"),
+	"Arco composto": preload("res://assets/icones/itens/arcos/arco_composto.png"),
+	"Arco longo de teixo": preload("res://assets/icones/itens/arcos/arco_longo_de_teixo.png"),
+	"Colete de cacador": preload("res://assets/icones/itens/vestimentas_arqueiro/colete_de_cacador.png"),
+	"Colete de couro batido": preload("res://assets/icones/itens/vestimentas_arqueiro/colete_de_couro_batido.png"),
+	"Colete do Patrulheiro": preload("res://assets/icones/itens/vestimentas_arqueiro/colete_do_patrulheiro.png"),
+	"Aljava de couro": preload("res://assets/icones/itens/aljavas/aljava_de_couro.png"),
+	"Aljava reforcada": preload("res://assets/icones/itens/aljavas/aljava_reforcada.png"),
+	"Cajado de carvalho": preload("res://assets/icones/itens/cajados/cajado_de_carvalho.png"),
+	"Cajado de cristal": preload("res://assets/icones/itens/cajados/cajado_de_cristal.png"),
+	"Cajado do Arquimago": preload("res://assets/icones/itens/cajados/cajado_do_arquimago.png"),
+	"Veste de seda": preload("res://assets/icones/itens/tunicas/veste_de_seda.png"),
+	"Manto do Conjurador": preload("res://assets/icones/itens/tunicas/manto_do_conjurador.png"),
+	"Manto do Arquimago": preload("res://assets/icones/itens/tunicas/manto_do_arquimago.png"),
+	"Orbe de vidro": preload("res://assets/icones/itens/orbes_grimorios/orbe_de_vidro.png"),
+	"Orbe do Vidente": preload("res://assets/icones/itens/orbes_grimorios/orbe_do_vidente.png"),
 	"Espada de ferro": preload("res://assets/icones/itens/espadas/espada_de_ferro.png"),
 	"Escudo de madeira": preload("res://assets/icones/itens/escudos/escudo_de_madeira.png"),
 	"Arco do Vigia Runico": preload("res://assets/icones/itens/arcos/arco_do_vigia_runico.png"),
@@ -1028,6 +1044,16 @@ var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
 # Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
 const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
 const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
+# Traje completo pintado por armadura (tools/encaixes/trajes_guerreiro.py), como o do Sino Partido.
+const WARRIOR_SUITS := {
+	"Armadura do Sino Partido": WARRIOR_SUIT,
+	"Armadura de ferro": preload("res://assets/visual110/hero_warrior_ferro.png"),
+	"Armadura de pedra": preload("res://assets/visual110/hero_warrior_pedra.png"),
+	"Armadura de placas reais": preload("res://assets/visual110/hero_warrior_reais.png"),
+	"Armadura do trono": preload("res://assets/visual110/hero_warrior_trono.png"),
+	"Armadura do Bastião": preload("res://assets/visual110/hero_warrior_bastiao.png"),
+	"Couraca da Guarda": preload("res://assets/visual110/hero_warrior_guarda.png"),
+}
 const HeroRig := preload("res://scripts/hero_rig.gd")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
 var district_terrain: Array[Texture2D] = [
@@ -1216,8 +1242,45 @@ func _paged_panel_page_count() -> int:
 	if show_shop and smith_mode == "craft":
 		return maxi(1, int(ceili(float(SMITH_RECIPES.size()) / 5.0)))
 	if show_shop and smith_mode == "shop":
-		return 3
+		return _shop_page_count()
 	return 1
+
+# Classe dona de cada item, igual a CLASS_EXCLUSIVE_ITEMS do servidor. "" = todas.
+const UNIVERSAL_ITEMS := ["Armadura de couro", "Colete do Salgueiro", "Couraça do Eco"]
+func _item_class(item: String) -> String:
+	if item in UNIVERSAL_ITEMS:
+		return ""
+	if item.contains("Arco") or item.contains("Colete") or item.contains("Aljava"):
+		return "Arqueiro"
+	if item.contains("Cajado") or item.contains("Manto") or item.contains("Veste") or item.contains("Orbe"):
+		return "Mago"
+	return "Guerreiro"
+
+const SHOP_STOCK := [
+	["Espada de ferro", 65, 8, 0], ["Escudo de madeira", 45, 0, 3], ["Armadura de couro", 90, 0, 5],
+	["Espada de cavaleiro", 520, 18, 0], ["Escudo de ferro", 480, 0, 11], ["Armadura de ferro", 650, 0, 16],
+	["Espada de aco do Guardiao", 1250, 32, 0], ["Escudo reforcado de aco", 850, 0, 19], ["Armadura de placas reais", 1600, 0, 25],
+	["Lamina real de Valedouro", 2800, 46, 0], ["Escudo da muralha", 1950, 0, 29], ["Armadura do trono", 3400, 0, 37],
+	["Arco do Aprendiz", 180, 11, 0], ["Colete do Explorador", 210, 0, 9], ["Cajado do Aprendiz", 180, 12, 0], ["Veste do Aprendiz", 210, 0, 8],
+	["Arco de cacador", 380, 15, 0], ["Colete de cacador", 480, 0, 13], ["Aljava de couro", 300, 0, 6],
+	["Arco composto", 900, 24, 0], ["Colete de couro batido", 1050, 0, 19], ["Aljava reforcada", 900, 0, 12],
+	["Arco longo de teixo", 1700, 33, 0], ["Colete do Patrulheiro", 2000, 0, 26],
+	["Cajado de carvalho", 380, 16, 0], ["Veste de seda", 450, 0, 10], ["Orbe de vidro", 300, 0, 6],
+	["Cajado de cristal", 900, 25, 0], ["Manto do Conjurador", 1000, 0, 16], ["Orbe do Vidente", 900, 0, 12],
+	["Cajado do Arquimago", 1700, 34, 0], ["Manto do Arquimago", 1900, 0, 23]]
+
+# A loja só mostra o que a classe do herói pode equipar (o servidor recusa o resto).
+func _shop_entries() -> Array:
+	var cls: String = str(profile.get("combat_class", "Guerreiro"))
+	var out: Array = []
+	for row in SHOP_STOCK:
+		var owner: String = _item_class(str(row[0]))
+		if owner == "" or owner == cls:
+			out.append({"item":row[0], "price":row[1], "attack":row[2], "defense":row[3]})
+	return out
+
+func _shop_page_count() -> int:
+	return maxi(1, int(ceili(float(_shop_entries().size()) / 6.0)))
 
 func _navigate_paged_panel(direction: int) -> bool:
 	var pages: int = _paged_panel_page_count()
@@ -1586,7 +1649,7 @@ func _input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseButton and event.pressed and show_shop and smith_mode == "shop" and Rect2(16, 62, 435, 520).has_point(get_global_mouse_position()):
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			sell_page = mini(2, sell_page + 1)
+			sell_page = mini(_shop_page_count() - 1, sell_page + 1)
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2270,26 +2333,71 @@ func _hotbar_action(slot: int) -> void:
 				notice = "Habilidade de classe: aguarda %.0f segundos." % ceilf(class_skill_cooldown_left)
 			else:
 				socket.send_text(JSON.stringify({"type":"class_skill"}))
+		2, 4:
+			var extra_key: int = 3 if slot == 2 else 5
+			if extra_cd.get(extra_key, 0.0) > 0.0:
+				notice = "%s: aguarda %.1f segundos." % [_skill_label(extra_key), float(extra_cd[extra_key])]
+			else:
+				socket.send_text(JSON.stringify({"type":"extra_skill", "slot":extra_key}))
+
+# Teclas 1, 2, 3 e 5. Nomes, recargas e mana vêm do servidor (skill_book).
+var extra_cd := {3: 0.0, 5: 0.0}
+const DEFAULT_SKILL_BOOK := {
+	"Guerreiro": {3: "Giro Cortante", 5: "Brado de Guerra"},
+	"Mago": {3: "Raio Gelido", 5: "Nova Arcana"},
+	"Arqueiro": {3: "Chuva de Flechas", 5: "Disparo Mortal"},
+}
+
+func _book_entry(key: int) -> Dictionary:
+	for entry in profile.get("skill_book", []):
+		if int(entry.get("key", 0)) == key:
+			return entry
+	return {}
+
+func _skill_label(key: int) -> String:
+	var entry := _book_entry(key)
+	if not entry.is_empty():
+		return str(entry["label"])
+	var fallback: Dictionary = DEFAULT_SKILL_BOOK.get(str(profile.get("combat_class", "Guerreiro")), {})
+	return str(fallback.get(key, "Habilidade"))
 
 func _draw_hotbar() -> void:
 	var font: Font = ThemeDB.fallback_font
-	var labels: Array[String] = ["ARCANO", "CLASSE"]
-	var symbols: Array[String] = ["*", "!"]
-	for i in range(2):
-		var x: float = HOTBAR_X + float(i) * (HOTBAR_SIZE + HOTBAR_GAP)
+	var keys: Array[int] = [1, 2, 3, 5]
+	var symbols: Array[String] = ["*", "!", "+", "#"]
+	for i in range(4):
+		var key: int = keys[i]
+		var x: float = HOTBAR_X + float(i) * (HOTBAR_SIZE + HOTBAR_GAP) - 20.0
 		var rect: Rect2 = Rect2(x, HOTBAR_Y, HOTBAR_SIZE, HOTBAR_SIZE)
-		var cooling: bool = (i == 0 and skill_cooldown_left > 0.0) or (i == 1 and class_skill_cooldown_left > 0.0)
+		var left: float = 0.0
+		var total: float = 3.0
+		var label: String = "ESPEC."
+		match key:
+			1:
+				left = skill_cooldown_left
+				total = float(_book_entry(1).get("cd", 3.0))
+				label = "ARCANO"
+			2:
+				left = class_skill_cooldown_left
+				total = float(_book_entry(2).get("cd", 4.5))
+				label = "CLASSE"
+			3, 5:
+				left = float(extra_cd.get(key, 0.0))
+				total = float(_book_entry(key).get("cd", 3.0))
+				label = _skill_label(key).to_upper().substr(0, 8)
+		var locked: bool = false
 		draw_rect(rect, Color("172b32", 0.94))
-		draw_rect(rect, Color("8f9b94"), false, 1.5)
-		draw_string(font, Vector2(x + 5.0, HOTBAR_Y + 11.0), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 16, 10, Color("f5d796"))
-		draw_string(font, Vector2(x + 17.0, HOTBAR_Y + 28.0), symbols[i], HORIZONTAL_ALIGNMENT_LEFT, 22, 17, Color("f6d99b"))
-		draw_string(font, Vector2(x + 3.0, HOTBAR_Y + 41.0), labels[i], HORIZONTAL_ALIGNMENT_CENTER, 40, 8, Color("cfe2da"))
-		if cooling:
-			var left: float = class_skill_cooldown_left if i == 1 else skill_cooldown_left
-			var total: float = float({"Guerreiro": 14.0, "Mago": 17.0, "Arqueiro": 15.0}.get(str(profile.get("combat_class", "Guerreiro")), 14.0)) if i == 1 else 12.0
-			var ratio: float = clampf(left / total, 0.0, 1.0)
+		draw_rect(rect, Color("8f9b94") if not locked else Color("4d5a5c"), false, 1.5)
+		draw_string(font, Vector2(x + 5.0, HOTBAR_Y + 11.0), str(key), HORIZONTAL_ALIGNMENT_LEFT, 16, 10, Color("f5d796"))
+		draw_string(font, Vector2(x + 17.0, HOTBAR_Y + 28.0), symbols[i], HORIZONTAL_ALIGNMENT_LEFT, 22, 17, Color("f6d99b") if not locked else Color("66726f"))
+		draw_string(font, Vector2(x + 1.0, HOTBAR_Y + 41.0), label, HORIZONTAL_ALIGNMENT_CENTER, 44, 8, Color("cfe2da"))
+		var mana_cost: int = int(_book_entry(key).get("mana", 0))
+		if mana_cost > 0:
+			draw_string(font, Vector2(x + 26.0, HOTBAR_Y + 11.0), "%dMP" % mana_cost, HORIZONTAL_ALIGNMENT_LEFT, 20, 8, Color("a6c8ff"))
+		if left > 0.0:
+			var ratio: float = clampf(left / maxf(0.1, total), 0.0, 1.0)
 			draw_rect(Rect2(x + 1.0, HOTBAR_Y + 1.0, HOTBAR_SIZE - 2.0, (HOTBAR_SIZE - 2.0) * ratio), Color(0.06, 0.08, 0.13, 0.68))
-			draw_string(font, Vector2(x + 12.0, HOTBAR_Y + 29.0), str(ceilf(left)), HORIZONTAL_ALIGNMENT_LEFT, 30, 18, Color.WHITE)
+			draw_string(font, Vector2(x + 8.0, HOTBAR_Y + 29.0), "%.1f" % left, HORIZONTAL_ALIGNMENT_LEFT, 34, 14, Color.WHITE)
 
 func _process(delta: float) -> void:
 	# Smooth local presentation only; the server remains authoritative for positions.
@@ -2304,6 +2412,8 @@ func _process(delta: float) -> void:
 	dungeon_attack_flash = maxf(0.0, dungeon_attack_flash - delta)
 	skill_cooldown_left = maxf(0.0, skill_cooldown_left - delta)
 	class_skill_cooldown_left = maxf(0.0, class_skill_cooldown_left - delta)
+	for extra_key in extra_cd:
+		extra_cd[extra_key] = maxf(0.0, float(extra_cd[extra_key]) - delta)
 	animation_time += delta
 	_refresh_actor_motion(delta)
 	attack_anim_left = maxf(0.0, attack_anim_left - delta)
@@ -2520,10 +2630,13 @@ func _process(delta: float) -> void:
 					if class_cast_fx.size() > 24:
 						class_cast_fx.pop_front()
 				if str(payload.get("attacker_id", "")) == player_id:
-					if is_class_skill:
-						class_skill_cooldown_left = float(payload.get("cooldown", 7.0))
+					var cast_slot: int = int(payload.get("slot", 2 if is_class_skill else 1))
+					if cast_slot == 3 or cast_slot == 5:
+						extra_cd[cast_slot] = float(payload.get("cooldown", 3.0))
+					elif is_class_skill:
+						class_skill_cooldown_left = float(payload.get("cooldown", 4.5))
 					else:
-						skill_cooldown_left = float(payload.get("cooldown", 9.0))
+						skill_cooldown_left = float(payload.get("cooldown", 3.0))
 					_play_feedback("spell")
 					attack_flash_remaining = 0.28 if str(profile.get("combat_class", "")) == "Guerreiro" else 0.0
 					attack_anim_left = 0.42
@@ -2797,6 +2910,10 @@ func _process(delta: float) -> void:
 		return
 	if not dungeon_active and not name_input.visible and heal_key_pressed:
 		_hotbar_action(1)
+	if not dungeon_active and not name_input.visible and leave_key_pressed:
+		_hotbar_action(2)
+	if not dungeon_active and not name_input.visible and _pressed_once(KEY_5):
+		_hotbar_action(4)
 	auto_attack_elapsed += delta
 	var manual_movement := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D)
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not dungeon_active:
@@ -3182,18 +3299,15 @@ func _draw() -> void:
 			_draw_panel_text(Vector2(32, 508), "Forja %d/%d | Roda / Setas para mais receitas" % [smith_recipe_page + 1, int(ceili(float(SMITH_RECIPES.size()) / 5.0))], Color("e5bda1"), 11)
 		else:
 			_draw_panel_text(Vector2(32, 117), "CLICA PARA COMPRAR | CORES = RARIDADE", Color("f3ce80"), 12)
-			var shop_items := ["Espada de ferro", "Escudo de madeira", "Armadura de couro", "Espada de cavaleiro", "Escudo de ferro", "Armadura de ferro", "Espada de aco do Guardiao", "Escudo reforcado de aco", "Armadura de placas reais", "Lamina real de Valedouro", "Escudo da muralha", "Armadura do trono", "Arco do Aprendiz", "Colete do Explorador", "Cajado do Aprendiz", "Veste do Aprendiz"]
-			var shop_prices := [65, 45, 90, 520, 480, 650, 1250, 850, 1600, 2800, 1950, 3400, 180, 210, 180, 210]
-			var shop_attack := [8, 0, 0, 18, 0, 0, 32, 0, 0, 46, 0, 0, 11, 0, 12, 0]
-			var shop_defense := [0, 3, 5, 0, 11, 16, 0, 19, 25, 0, 29, 37, 0, 9, 0, 8]
-			for i in range(mini(6, shop_items.size() - sell_page * 6)):
-				var idx: int = sell_page * 6 + i
+			var shop_list: Array = _shop_entries()
+			for i in range(mini(6, shop_list.size() - sell_page * 6)):
+				var entry_shop: Dictionary = shop_list[sell_page * 6 + i]
 				var rr := Rect2(30, 130 + i * 55, 404, 51)
-				_draw_item_slot(rr, shop_items[idx], 0, "buy", true)
-				var bonus := "+%d ATQ" % shop_attack[idx] if shop_attack[idx] > 0 else "+%d DEF" % shop_defense[idx]
+				_draw_item_slot(rr, str(entry_shop["item"]), 0, "buy", true)
+				var bonus := "+%d ATQ" % int(entry_shop["attack"]) if int(entry_shop["attack"]) > 0 else "+%d DEF" % int(entry_shop["defense"])
 				_draw_panel_text(Vector2(326, 147 + i * 55), bonus, Color("b5d8bd"), 11)
-				_draw_panel_text(Vector2(337, 165 + i * 55), "%d G" % shop_prices[idx], Color("f3ce80"), 11)
-			_draw_panel_text(Vector2(32, 469), "LOJA %d/%d | Roda / Setas | U: MELHORIAS" % [sell_page + 1, int(ceili(float(shop_items.size()) / 6.0))], Color("b5d8bd"), 11)
+				_draw_panel_text(Vector2(337, 165 + i * 55), "%d G" % int(entry_shop["price"]), Color("f3ce80"), 11)
+			_draw_panel_text(Vector2(32, 469), "LOJA %d/%d | Roda / Setas | U: MELHORIAS" % [sell_page + 1, _shop_page_count()], Color("b5d8bd"), 11)
 			_draw_panel_text(Vector2(32, 493), "Vendas: abre a mochila (I), clica direito no item", Color("b5d8bd"), 11)
 			_draw_panel_text(Vector2(32, 519), "e escolhe a quantidade na confirmacao.", Color("b5d8bd"), 11)
 
@@ -3805,6 +3919,26 @@ func _collect_missions() -> Array[Dictionary]:
 			watch_goal = "A inscricao runica foi protegida."
 		missions.append({"title":"Vigilia das Runas", "state":watch_stage, "goal":watch_goal, "reward":"300 XP | 350 ouro", "progress":[mini(5, int(profile.get("rune_watch_kills", 0))),5] if watch_stage == "active" else []})
 	var marks: Dictionary = profile.get("valedouro_marks", {})
+	if str(marks.get("state", "")) == "completed":
+		var sentinel_stage: String = str(profile.get("sentinel_quest", "locked"))
+		var sentinel_goal: String = "Fala com Tessa para iniciar."
+		if sentinel_stage == "active":
+			sentinel_goal = "Derrota Sentinelas Runicas: %d/5." % mini(5, int(profile.get("sentinel_kills", 0)))
+		elif sentinel_stage == "ready":
+			sentinel_goal = "Regressa a Tessa para receber a recompensa."
+		elif sentinel_stage == "completed":
+			sentinel_goal = "As Sentinelas Runicas foram vencidas."
+		missions.append({"title":"Sentinelas Runicas", "state":sentinel_stage, "goal":sentinel_goal, "reward":"280 XP | 320 ouro", "progress":[mini(5, int(profile.get("sentinel_kills", 0))),5] if sentinel_stage == "active" else []})
+	if str(profile.get("sentinel_quest", "locked")) == "completed":
+		var storm_stage: String = str(profile.get("storm_quest", "locked"))
+		var storm_goal: String = "Fala com Tessa para iniciar."
+		if storm_stage == "active":
+			storm_goal = "Derrota o Guardiao do Sino Partido no Planalto da Tempestade."
+		elif storm_stage == "ready":
+			storm_goal = "Regressa a Tessa para receber a recompensa."
+		elif storm_stage == "completed":
+			storm_goal = "O Guardiao do Sino Partido foi derrotado."
+		missions.append({"title":"O Guardiao do Sino Partido", "state":storm_stage, "goal":storm_goal, "reward":"500 XP | 600 ouro", "progress":[]})
 	if not marks.is_empty():
 		missions.append({"title":"Marcas de Valedouro", "state":marks["state"], "goal":marks["goal"], "reward":marks["reward"]})
 	# MVP 1.0.7.6: active objectives first, ready-to-turn-in next, completed last.
@@ -3872,7 +4006,7 @@ func _draw_hud() -> void:
 	_bar(Rect2(15, 567, 220, 15), mana / max_mana, Color("9663d4"), "MANA %d / %d" % [int(mana), int(max_mana)])
 	_bar(Rect2(15, 587, 220, 13), xp / xp_next, Color("679cce"), "XP %d / %d" % [int(xp), int(xp_next)])
 	draw_string(font, Vector2(252, 558), "NIVEL %s   %s   OURO %s   LOBOS %s/3" % [str(profile.get("level", 1)), str(profile.get("combat_class", "Guerreiro")), str(profile.get("gold", 0)), str(profile.get("kills", 0))], HORIZONTAL_ALIGNMENT_LEFT, 476, 14, Color("e9d49f"))
-	draw_string(font, Vector2(252, 577), "WASD mover | Clique atacar | 1 Arcano | 2 Classe | H Vida | J Mana | K Cripta", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
+	draw_string(font, Vector2(252, 577), "WASD | Clique atacar | 1 2 3 5 Habil. | H Vida | J Mana | K Cripta", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
 	draw_string(font, Vector2(252, 594), "T Auto | C Classes | L Talentos | B Armazem | E Falar | I Mochila | M Loja | Q Missoes | P Profissoes", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
 	if auto_combat:
 		draw_string(font, Vector2(760, 558), "AUTO: ON", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("ffbd70"))
@@ -4103,7 +4237,7 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var bow := str(equipment.get("weapon","")).begins_with("Arco")
 	var staff := str(equipment.get("weapon","")).begins_with("Cajado")
 	var quiver := str(equipment.get("offhand","")).begins_with("Aljava")
-	var plate: bool = equipment.get("armor") == "Armadura do Sino Partido"
+	var plate: bool = WARRIOR_SUITS.has(str(equipment.get("armor", "")))
 	# The full ranger suit has the belt, quiver strap and bow baked into each pose.
 	if bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
 		draw_texture_rect_region(ARCHER_SUIT,target,source)
@@ -4145,7 +4279,7 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction != 1) or (not quiver and direction in [1,2,3]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
-	draw_texture_rect_region(WARRIOR_SUIT if plate else hero_unarmed_sprite, target, source)
+	draw_texture_rect_region(WARRIOR_SUITS[str(equipment.get("armor"))] if plate else hero_unarmed_sprite, target, source)
 	var armor_name: Variant = equipment.get("armor")
 	var worn: Texture2D
 	if not plate and armor_name is String and armor_name != "":

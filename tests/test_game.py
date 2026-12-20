@@ -719,6 +719,127 @@ class Game(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved['crypt_repeat_clears'],1)
         self.assertTrue(saved['gear_bag'])
 
+    async def test_sentinel_and_storm_guardian_quests(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(quest='completed', forest_quest='completed', guardian_quest='completed', crypt_quest='completed',
+                 dungeon_claimed=True, bell_echo_quest='completed', rune_ruins_quest='completed',
+                 rune_watch_quest='completed', valedouro_marks_step=4, level=10)
+        p.update(x=game.TESSA[0], y=game.TESSA[1])
+        with patch.object(game.random, 'random', return_value=.99):
+            await c.send('interact')
+            self.assertEqual(p['sentinel_quest'], 'active')
+            self.assertEqual(p['storm_quest'], 'locked')
+            # Guardião antes do tempo não conta; saqueadores também não.
+            for kind in ('guardiao_tempestade', 'saqueador', 'lobo'):
+                await game.award_monster_kill(c.id, p, {'kind': kind, 'x': 1700., 'y': 450.})
+            self.assertEqual(p['sentinel_kills'], 0)
+            self.assertEqual(p['storm_quest'], 'locked')
+            for _ in range(game.SENTINEL_QUEST_KILLS):
+                await game.award_monster_kill(c.id, p, {'kind': 'sentinela_runica', 'x': 1730., 'y': 455.})
+            self.assertEqual(p['sentinel_quest'], 'ready')
+            gold = p['gold']
+            await c.send('interact')
+            self.assertEqual(p['sentinel_quest'], 'completed')
+            self.assertEqual(p['gold'], gold + game.SENTINEL_REWARD[1])
+            await c.send('interact')
+            self.assertEqual(p['storm_quest'], 'active')
+            await game.award_monster_kill(c.id, p, {'kind': 'guardiao_tempestade', 'x': 1840., 'y': 860.})
+            self.assertEqual(p['storm_quest'], 'ready')
+            gold = p['gold']
+            await c.send('interact')
+            self.assertEqual(p['storm_quest'], 'completed')
+            self.assertEqual(p['gold'], gold + game.STORM_REWARD[1])
+        await c.close()
+        saved = game.load_character('Aldor')
+        self.assertEqual(saved['sentinel_quest'], 'completed')
+        self.assertEqual(saved['storm_quest'], 'completed')
+
+    async def test_skill_cooldowns_and_mana_limits(self):
+        for cls in game.COMBAT_CLASSES:
+            p = {'combat_class': cls}
+            book = game.skill_book(p)
+            self.assertEqual([e['key'] for e in book], [1, 2, 3, 5])
+            for entry in book:
+                with self.subTest(classe=cls, tecla=entry['key']):
+                    self.assertLessEqual(entry['cd'], 4.5)
+                    self.assertLessEqual(entry['mana'], 20)
+                    self.assertGreater(entry['mana'], 0)
+            normal = [e for e in book if e['key'] in (1, 3)]
+            for entry in normal:
+                self.assertLessEqual(entry['cd'], 3.0)
+
+    async def test_extra_skills_each_class(self):
+        casos = {'Guerreiro': 'Giro Cortante', 'Mago': 'Raio Gelido', 'Arqueiro': 'Chuva de Flechas'}
+        for cls, label in casos.items():
+            c = await self.connect(cls)
+            p = c.hero
+            p.update(mana=p['max_mana'], hp=p['max_hp'])
+            p['equipment']['weapon'] = {'Guerreiro': 'Espada de ferro', 'Mago': 'Cajado do Aprendiz', 'Arqueiro': 'Arco do Aprendiz'}[cls]
+            mobs = {}
+            for i in range(3):
+                mob = game.new_monster(i, 'lobo', 590 + i * 20, 395)
+                mob.update(x=p['x'] + 40 + i * 15, y=p['y'], hp=900, max_hp=900)
+                mobs[str(i)] = mob
+            with self.subTest(classe=cls), patch.dict(game.monsters, mobs, clear=True):
+                before = p['mana']
+                await c.send('extra_skill', slot=3)
+                self.assertLess(mobs['0']['hp'], 900, label)
+                self.assertEqual(before - p['mana'], game.EXTRA_SKILLS[cls][3]['mana'])
+                hp_after = mobs['0']['hp']
+                await c.send('extra_skill', slot=3)            # recarga ainda ativa
+                self.assertEqual(mobs['0']['hp'], hp_after)
+                mana_after = p['mana']
+                await c.send('extra_skill', slot=5)
+                if cls == 'Guerreiro':
+                    self.assertGreater(p['rage_until'], 0)
+                else:
+                    self.assertLess(mobs['0']['hp'], hp_after)
+                self.assertLess(p['mana'], mana_after)
+                if cls == 'Mago':
+                    self.assertIn('slow', mobs['0']['effects'])
+            await c.close()
+
+    async def test_extra_skill_needs_weapon_mana_and_known_slot(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p.update(mana=100)
+        p['equipment']['weapon'] = None
+        p['gear_equipped'] = {}
+        mob = game.new_monster(0, 'lobo', 590, 395)
+        mob.update(x=p['x'] + 40, y=p['y'], hp=500, max_hp=500)
+        with patch.dict(game.monsters, {'0': mob}, clear=True):
+            await c.send('extra_skill', slot=3)
+            self.assertEqual(mob['hp'], 500)                   # sem arma
+            p['equipment']['weapon'] = 'Espada de ferro'
+            p['mana'] = 1
+            await c.send('extra_skill', slot=3)
+            self.assertEqual(mob['hp'], 500)                   # sem mana
+            p['mana'] = 100
+            await c.send('extra_skill', slot=4)
+            await c.send('extra_skill', slot=99)
+            self.assertEqual(mob['hp'], 500)                   # slots inexistentes
+        await c.close()
+
+    async def test_mana_regenerates(self):
+        c = await self.connect('Aldor')
+        p = c.hero
+        p['mana'] = 10
+        game.regen_mana(p)
+        self.assertEqual(p['mana'], 10 + game.MANA_REGEN_PER_PULSE)
+        p['mana'] = p['max_mana']
+        game.regen_mana(p)
+        self.assertEqual(p['mana'], p['max_mana'])
+        await c.close()
+
+    async def test_old_hero_gets_new_quest_defaults(self):
+        c = await self.connect('Aldor')
+        for key in ('sentinel_quest', 'sentinel_kills', 'storm_quest'):
+            self.assertIn(key, game.SAVE_FIELDS)
+            self.assertIn(key, c.hero)
+        self.assertEqual(c.hero['sentinel_quest'], 'locked')
+        await c.close()
+
     async def test_backup_restore(self):
         from backup_local import backup_databases
         from shutil import copyfile
