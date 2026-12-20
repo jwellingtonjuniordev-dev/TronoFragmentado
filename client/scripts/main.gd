@@ -1052,6 +1052,8 @@ const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
 # Heroína: Spritesheet Aventureira (tools/encaixes/heroina_aventureira.py), 8 quadros de marcha.
 const HEROINA_BODY := preload("res://assets/visual110/hero_heroina.png")
 const HeroRigF := preload("res://scripts/hero_rig_f.gd")
+const HeroinaTrajes := preload("res://scripts/heroina_trajes.gd")
+var heroina_trajes_cache: Dictionary = {}
 const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
 # Traje completo pintado por armadura (tools/encaixes/trajes_guerreiro.py), como o do Sino Partido.
 const WARRIOR_SUITS := {
@@ -4234,12 +4236,26 @@ const WornOutfits = preload("res://scripts/worn_outfits.gd")
 var worn_armor_atlases: Dictionary = {}
 
 
+func _heroina_texture(path: String) -> Texture2D:
+	if not heroina_trajes_cache.has(path):
+		heroina_trajes_cache[path] = load(path)
+	return heroina_trajes_cache[path]
+
+
+# Traje pintado da heroína para uma armadura: [textura, "suit" ou "overlay:<classe>"], ou vazio.
+func _heroina_traje(item: String) -> Array:
+	if not HeroinaTrajes.TRAJES.has(item):
+		return []
+	var entry: Array = HeroinaTrajes.TRAJES[item]
+	return [_heroina_texture(entry[0]), entry[1]]
+
+
 func _worn_armor_atlas(item: String, combat_class: String, female: bool = false) -> Texture2D:
 	var key := item + "|" + combat_class if item == "Armadura de couro" or item.begins_with("Colete") or item.begins_with("Manto") or item.begins_with("Veste") else item
 	if female:
 		key += "|f"
 	if not worn_armor_atlases.has(key):
-		worn_armor_atlases[key] = WornOutfits.build_heroina(HEROINA_BODY, item) if female else WornOutfits.build(hero_unarmed_sprite, item, combat_class)
+		worn_armor_atlases[key] = null if female else WornOutfits.build(hero_unarmed_sprite, item, combat_class)
 	return worn_armor_atlases[key]
 
 
@@ -4251,11 +4267,22 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var female: bool = str(appearance.get("gender", "masculino")) == "feminino"
 	var swing := sin(progress * PI) if attack_left > 0.0 else 0.0
 	var frame: int = WALK_CYCLE[int(walk_clock * ACTOR_ANIM_SPEED) % 4] if moving else 0
+	var equipment: Dictionary = appearance.get("equipment", {})
+	var heroina_entry: Array = []
+	var female_suit := false
+	var female_archer_suit := false
 	if female:
-		# A heroína tem 8 quadros de marcha e um repouso por direção.
-		frame = HeroRigF.MARCHA[int(walk_clock * ACTOR_ANIM_SPEED * 2.0) % 8] if moving else HeroRigF.REPOUSO[_sprite_direction(facing)]
-	if attack_left > 0.0 and combat_class == "Guerreiro":
-		frame = (3 if swing > 0.55 else HeroRigF.REPOUSO[direction]) if female else (2 if swing > 0.55 else 0)
+		heroina_entry = _heroina_traje(str(equipment.get("armor", "")))
+		female_suit = not heroina_entry.is_empty() and heroina_entry[1] == "suit"
+		female_archer_suit = str(equipment.get("armor", "")) == "Colete do Sino Partido" and str(equipment.get("weapon", "")) == "Arco do Sino Partido" and str(equipment.get("offhand", "")).begins_with("Aljava")
+		# A heroína tem 8 quadros de marcha e um repouso por direção; os trajes pintados a partir dos
+		# heróis só têm o repouso no quadro 0.
+		var rest: int = 0 if (female_suit or female_archer_suit) else HeroRigF.REPOUSO[direction]
+		frame = HeroRigF.MARCHA[int(walk_clock * ACTOR_ANIM_SPEED * 2.0) % 8] if moving else rest
+		if attack_left > 0.0 and combat_class == "Guerreiro":
+			frame = 3 if swing > 0.55 else rest
+	elif attack_left > 0.0 and combat_class == "Guerreiro":
+		frame = 2 if swing > 0.55 else 0
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
 	var scale_to_cell := size / Vector2(SPRITE_W, SPRITE_H)
@@ -4263,7 +4290,6 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var weapon_hand: Vector2 = HeroRigF.MAO_DIR[direction] if female else HeroRig.MAO_DIR[direction][frame]
 	var offhand: Vector2 = HeroRigF.MAO_ESQ[direction] if female else HeroRig.MAO_ESQ[direction][frame]
 	var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
-	var equipment: Dictionary = appearance.get("equipment", {})
 	var gear: Dictionary = appearance.get("gear_equipped", {})
 	var bow := str(equipment.get("weapon","")).begins_with("Arco")
 	var staff := str(equipment.get("weapon","")).begins_with("Cajado")
@@ -4273,6 +4299,12 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	if not female and bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
 		draw_texture_rect_region(ARCHER_SUIT,target,source)
 		return
+	if female and female_archer_suit and bow:
+		draw_texture_rect_region(_heroina_texture(HeroinaTrajes.ARQUEIRO_SINO_ARCO), target, source)
+		return
+	if female_suit:
+		weapon_hand = HeroinaTrajes.PLACAS_MAO_DIR[direction]
+		offhand = HeroinaTrajes.PLACAS_MAO_ESQ[direction]
 	if plate:
 		# A armadura de placas é mais larga: encaixe próprio + o mesmo movimento da mão em cada quadro.
 		var step: Vector2 = HeroRig.MAO_DIR[direction][frame] - HeroRig.MAO_DIR[direction][0]
@@ -4313,13 +4345,18 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var body_sheet: Texture2D = HEROINA_BODY if female else hero_unarmed_sprite
 	if plate:
 		body_sheet = WARRIOR_SUITS[str(equipment.get("armor"))]
+	elif not heroina_entry.is_empty():
+		body_sheet = heroina_entry[0]          # corpo da heroína já vestido (traje ou veste)
 	draw_texture_rect_region(body_sheet, target, source)
 	var armor_name: Variant = equipment.get("armor")
 	var worn: Texture2D
-	if not plate and armor_name is String and armor_name != "":
+	if female and not heroina_entry.is_empty():
+		worn = body_sheet                       # só para o brilho do encantamento
+	elif not plate and armor_name is String and armor_name != "":
 		worn = _worn_armor_atlas(armor_name, combat_class, female)
 	if worn != null:
-		draw_texture_rect_region(worn, target, source)
+		if worn != body_sheet:
+			draw_texture_rect_region(worn, target, source)
 		var equipped_armor: Dictionary = gear.get("armor", {})
 		if equipped_armor.get("name", "") == armor_name:
 			var sheen := Color.TRANSPARENT
