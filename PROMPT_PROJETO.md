@@ -10,7 +10,7 @@ Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou 
 
 ## Referência de trabalho em 20/12/2026
 
-A branch [integracao/mvp-1.1.0.8.12](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.12) está publicada no GitHub com HEAD ac376f3, confirmado por git ls-remote em 20/12/2026. O clone de publicação é C:\Projects\TronoFragmentado_publicar_8_12. A cópia de trabalho C:\Projects\TronoFragmentado não tem .git: compare-a ficheiro a ficheiro com esse clone, ignorando CRLF. A base anterior publicada é [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
+A branch [integracao/mvp-1.1.0.8.12](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.12) está publicada no GitHub com HEAD c500537, confirmado por git ls-remote em 20/12/2026. O clone de publicação é C:\Projects\TronoFragmentado_publicar_8_12. A cópia de trabalho C:\Projects\TronoFragmentado não tem .git: compare-a ficheiro a ficheiro com esse clone, ignorando CRLF. A base anterior publicada é [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
 
 Consulte docs/MVP_1_1_0_8_12.md e LEIA_LOGIN.txt. O ZIP cumulativo vai sobre uma cópia da 1.1.0.8.9 publicada, da 1.1.0.8.10 ou da 1.1.0.8.11. Inicie TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. Crie uma cópia da conta antiga uma vez e volte por CONTINUAR em recuperados-1.1.0.8.12. Enter sem utilizador abre ensaio-1.1.0.8.12.
 
@@ -131,7 +131,7 @@ Testes executados em 20/12/2026, Windows, com TRONO_DATA_DIR temporário na past
 - Três perfis (tests/playtest_perfis.py, porta 8765): iniciante nível 2, lobos concluídos, preso 13 vezes ao andar em linha reta (ex. (723,302)). Pró nível 4, lobos concluídos, floresta pronta, Guardião vencido no nível 3 sem mortes. Casual nível 2 e reconexão com a mesma posição, (409,453) → (409,453). Sem tracebacks no servidor.
 - O cliente Godot não mudou e não foi executado. Falta ver em janela que a câmara e o desenho entram bem num ponto fora da praça. _track_actor salta direto acima de 96 px.
 
-Ainda não publicado. Precisa de autorização expressa: commit no clone de publicação, push e confirmação por git ls-remote.
+Publicado depois, no commit c500537 (ver Título da janela).
 
 ## Título da janela · 20/12/2026
 
@@ -143,7 +143,21 @@ Alterações:
 1. project.godot: config/name="Crónicas do Trono Fragmentado". Como o Godot deriva a pasta user:// do config/name, e isso deixaria órfãs a sessão e o herói lembrado, foram acrescentados config/use_custom_user_dir=true e config/custom_user_dir_name="Cronicas do Trono Fragmentado - MVP", a pasta antiga. Os dados dos jogadores ficam onde estavam.
 2. main.gd (~linha 2427): window_set_title("Crónicas do Trono Fragmentado"), sem sufixo de versão.
 
-Teste executado: verificar_cliente.gd no Godot 4.7.2 Windows, 187 recursos, TRONO_CENA_OK, saída 0. A janela não foi aberta; confirme o título visualmente. Pastas e repositório mantêm o nome TronoFragmentado. Não publicado: precisa de autorização e de copiar as duas alterações para o clone C:\Projects\TronoFragmentado_publicar_8_12.
+Teste executado: verificar_cliente.gd no Godot 4.7.2 Windows, 187 recursos, TRONO_CENA_OK, saída 0. A janela não foi aberta; confirme o título visualmente. Pastas e repositório mantêm o nome TronoFragmentado. Publicado com autorização do usuário em 20/12/2026: commit c500537 na branch integracao/mvp-1.1.0.8.12, remoto confirmado por git ls-remote. Inclui o título da janela e a posição guardada ao sair (server/main.py, tests/test_game.py), e este prompt. O commit usou a identidade dos commits anteriores só por -c, sem alterar a configuração do git.
+
+## Lote de oito pedidos · 20/12/2026 (em curso)
+
+Pedidos do usuário: (1) testar todos os itens e achar inconsistências de equipamento por classe; (2) caixa flutuante à esquerda com o progresso das missões; (3) missões novas: derrotar o Guardião do Sino Partido e uma com as Sentinelas Rúnicas; (4) melhorar placas, lanternas e barracas; (5) textos flutuantes mais rápidos e sem caixa; (6) melhorar grama e piso; (7) todos os equipamentos visíveis no corpo como os do Sino Partido, para todas as classes; (8) personagens femininos: escolher género e depois classe, com arte feminina adaptada de todas as classes. Ordem decidida, do menor ao maior risco; um bloco de cada vez, com teste e registo.
+
+Feito, só local, não publicado:
+- Bloco 5, main.gd `_add_combat_effect`: duração × 0,55 (mínimo 0,5 s), subida mais rápida com abrandamento, desvanece nos últimos 0,15 s, sem `draw_rect` de fundo, contorno de 2 px em vez de 4. A explosão de impacto dos golpes mantém-se.
+- Bloco 2, main.gd: `_collect_missions()` (extraída do Diário, mesmo conteúdo, com campo novo `progress` [atual,total]) e `_draw_quest_tracker()`, caixa em (8,54), 214 px, até 3 missões ativas ou prontas, barra e contagem, texto "Pronta: fala com Tessa." Escondida com qualquer painel aberto, na Cripta e antes do login. Código só no cliente, o servidor não mudou.
+
+Testes: verificar_cliente 187 recursos, saída 0. Cenário padrão das 3 classes e TEST_PLAZA saem com 0, sem erro de script (harness corrido com server/.venv/Scripts/python.exe: o Python global não tem websockets e o play.py falha lá com [1]). A caixa de missões não foi vista numa captura: confirmar posição e sobreposição no jogo a 960×640. Não foram corridos os testes Python da raiz nem os três perfis, porque o servidor não mudou.
+
+Aviso: o uvicorn órfão (PID 11548) ainda ocupa a porta 8000 e bloqueia test_health e o .bat do servidor. Não foi terminado.
+
+Pendentes por ordem: 1 auditoria de itens por classe (cruzar lista do servidor, loja/ícones e visual no corpo); 4 missões novas (checar primeiro o que existe: `guardiao_tempestade` já dá Marca da Tempestade e `rune_watch_quest` conta saqueadores; novos estados exigem SAVE_FIELDS, defaults, setdefault e payload); 3 arte de cenário (usar tools/arte_texto/cenario.py); 6 género e trajes completos por armadura e classe (maior bloco; a arte em texto saiu pior que as pintadas, dizê-lo se acontecer de novo). Não publicar sem nova autorização.
 
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 

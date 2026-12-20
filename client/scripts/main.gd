@@ -359,7 +359,9 @@ func _draw_gather_animations() -> void:
 			draw_circle(particle_pos, 2.0 + float(particle_index % 3), particle_color)
 
 
+const COMBAT_TEXT_SPEED := 0.55  # fração do tempo antigo: textos mais rápidos
 func _add_combat_effect(world_pos: Vector2, message: String, tint: Color, duration: float = 0.9) -> void:
+	duration = maxf(0.5, duration * COMBAT_TEXT_SPEED)
 	combat_effects.append({"pos":world_pos, "label":message, "color":tint, "time":duration, "duration":duration})
 	if combat_effects.size() > 40:
 		combat_effects.pop_front()
@@ -373,14 +375,13 @@ func _draw_combat_effects() -> void:
 		var origin: Vector2 = effect["pos"]
 		var label: String = str(effect["label"])
 		var tint: Color = effect["color"]
-		tint.a = clampf(remaining / 0.25, 0.0, 1.0)
-		var pos := origin + Vector2(0.0, -48.0 - 34.0 * progress)
-		# Dark backdrop and outline make text readable over any terrain.
+		tint.a = clampf(remaining / 0.15, 0.0, 1.0)
+		var pos := origin + Vector2(0.0, -48.0 - 42.0 * (1.0 - pow(1.0 - progress, 2.0)))
+		# Sem caixa de fundo: só um contorno fino para ler sobre qualquer terreno.
 		var width := maxf(64.0, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 16.0)
-		draw_rect(Rect2(pos + Vector2(-width / 2.0, -20.0), Vector2(width, 27.0)), Color(0.05, 0.08, 0.10, 0.72 * tint.a))
 		# Godot centra dentro de [x, x + width]; deslocar o inicio para a esquerda.
 		var text_origin := pos - Vector2(width / 2.0, 0.0)
-		draw_string_outline(font, text_origin, label, HORIZONTAL_ALIGNMENT_CENTER, width, 19, 4, Color(0.04, 0.05, 0.07, tint.a))
+		draw_string_outline(font, text_origin, label, HORIZONTAL_ALIGNMENT_CENTER, width, 19, 2, Color(0.04, 0.05, 0.07, tint.a * 0.9))
 		draw_string(font, text_origin, label, HORIZONTAL_ALIGNMENT_CENTER, width, 19, tint)
 		if label.begins_with("-"):
 			var impact := origin + Vector2(0.0, -22.0)
@@ -3117,6 +3118,7 @@ func _draw() -> void:
 		_draw_basic_attack_fx(sword_pos, intensity)
 	draw_set_transform(Vector2.ZERO)
 	_draw_hud()
+	_draw_quest_tracker()
 	_draw_hotbar()
 	if dungeon_active:
 		_draw_crypt_dungeon()
@@ -3343,95 +3345,7 @@ func _draw() -> void:
 		_draw_panel_text(Vector2(201, 482), "Pagina %d/%d | Roda / Setas cima-baixo | B: fechar" % [bank_page + 1, max_pages], Color("b5d8bd"), 11)
 	if show_quests:
 		_draw_rpg_panel(Rect2(155, 55, 650, 465), "DIARIO DE MISSOES", "Q")
-		var missions: Array[Dictionary] = []
-		var quest_stage: String = str(profile.get("quest", "not_started"))
-		var wolves: int = mini(3, int(profile.get("kills", 0)))
-		var first_goal: String = "Fala com Tessa para iniciar."
-		if quest_stage == "active":
-			first_goal = "Derrota lobos nas proximidades: %d/3" % wolves
-		elif quest_stage == "completed":
-			first_goal = "A vila esta segura."
-		missions.append({"title":"A protecao de Valedouro", "state":quest_stage, "goal":first_goal, "reward":"100 XP | 50 ouro | 2 pocoes"})
-		var forest_stage: String = str(profile.get("forest_quest", "locked"))
-		if quest_stage == "completed":
-			var forest_goal: String = "Fala com Tessa para iniciar."
-			if forest_stage == "active":
-				forest_goal = "Explora baus diferentes: %d/2" % int(profile.get("forest_quest_chests", []).size())
-			elif forest_stage == "ready":
-				forest_goal = "Regressa a Tessa para receber a recompensa."
-			elif forest_stage == "completed":
-				forest_goal = "Exploracao concluida."
-			missions.append({"title":"Exploracao da Floresta", "state":forest_stage, "goal":forest_goal, "reward":"200 XP | 150 ouro | 3 pocoes"})
-		if forest_stage == "completed":
-			var guardian_stage: String = str(profile.get("guardian_quest", "locked"))
-			var guardian_goal: String = "Fala com Tessa para iniciar."
-			if guardian_stage == "active":
-				guardian_goal = "Guardião da Ruína: %d/1 | Selo: %d/1" % [mini(1, int(profile.get("guardian_quest_kills", 0))), mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0)))]
-			elif guardian_stage == "ready":
-				guardian_goal = "Regressa a Tessa com o Selo."
-			elif guardian_stage == "completed":
-				guardian_goal = "O Selo foi entregue."
-			missions.append({"title":"O Selo das Ruinas", "state":guardian_stage, "goal":guardian_goal, "reward":"450 XP | 500 ouro | 5 pocoes"})
-		if str(profile.get("guardian_quest", "locked")) == "completed":
-			var crypt_stage: String = str(profile.get("crypt_quest", "locked"))
-			var crypt_goal: String = "Fala com Tessa para investigar a Cripta."
-			if crypt_stage == "active":
-				crypt_goal = "Vai ao portal a sudeste das ruinas e usa E."
-			elif crypt_stage == "investigated":
-				crypt_goal = "Derrota saqueadores: %d/3" % int(profile.get("crypt_raiders", 0))
-			elif crypt_stage == "ready":
-				crypt_goal = "Regressa a Tessa para concluir."
-			elif crypt_stage == "completed":
-				crypt_goal = "Pista do Sino Partido encontrada."
-			missions.append({"title":"Ecos da Cripta do Sino Partido", "state":crypt_stage, "goal":crypt_goal, "reward":"Pista da historia do Sino Partido"})
-		var intro_done: bool = bool(profile.get("bank_intro_done", false))
-		missions.append({"title":"A Primeira Entrega", "state":"completed" if intro_done else "active", "goal":"Primeiro deposito no armazem realizado." if intro_done else "Guarda um item com a Guardiã do Armazem.", "reward":"75 ouro | 2 pocoes"})
-		if intro_done:
-			var reserve: Dictionary = profile.get("bank_supply_progress", {})
-			var reserve_done: bool = bool(profile.get("bank_supply_done", false))
-			var reserve_goal: String = "Deposita madeira %d/5 e rocha %d/3." % [int(reserve.get("Fragmento de madeira", 0)), int(reserve.get("Fragmento de rocha", 0))]
-			if reserve_done:
-				reserve_goal = "Reservas de Valedouro abastecidas."
-			missions.append({"title":"A Reserva de Valedouro", "state":"completed" if reserve_done else "active", "goal":reserve_goal, "reward":"180 ouro | 120 XP"})
-		if bool(profile.get("dungeon_claimed", false)) and str(profile.get("crypt_quest", "")) == "completed":
-			var echo_stage: String = str(profile.get("bell_echo_quest", "locked"))
-			var echo_goal: String = "Fala com Tessa para iniciar a investigacao."
-			if echo_stage == "active":
-				echo_goal = "Entrega a Tessa metal antigo: %d/3 na mochila." % mini(3, int(profile.get("inventory", {}).get("Fragmento de metal antigo", 0)))
-			elif echo_stage == "completed":
-				echo_goal = "As runas do Sino Partido foram decifradas."
-			missions.append({"title":"O Eco do Sino Partido", "state":echo_stage, "goal":echo_goal, "reward":"180 XP | 240 ouro | 2 pocoes"})
-		if str(profile.get("bell_echo_quest", "locked")) == "completed":
-			var rune_stage: String = str(profile.get("rune_ruins_quest", "locked"))
-			var rune_goal: String = "Fala com Tessa para iniciar."
-			if rune_stage == "active":
-				rune_goal = "Examina a pedra no portal das ruinas (E)."
-			elif rune_stage == "ready":
-				rune_goal = "Regressa a Tessa com a inscricao."
-			elif rune_stage == "completed":
-				rune_goal = "Inscricao runica entregue a Tessa."
-			missions.append({"title":"As Pedras que Cantam", "state":rune_stage, "goal":rune_goal, "reward":"250 XP | 300 ouro"})
-		if str(profile.get("rune_ruins_quest", "locked")) == "completed":
-			var watch_stage: String = str(profile.get("rune_watch_quest", "locked"))
-			var watch_goal: String = "Fala com Tessa para iniciar a vigilia."
-			if watch_stage == "active":
-				watch_goal = "Derrota saqueadores: %d/5." % mini(5, int(profile.get("rune_watch_kills", 0)))
-			elif watch_stage == "ready":
-				watch_goal = "Regressa a Tessa para receber a recompensa."
-			elif watch_stage == "completed":
-				watch_goal = "A inscricao runica foi protegida."
-			missions.append({"title":"Vigilia das Runas", "state":watch_stage, "goal":watch_goal, "reward":"300 XP | 350 ouro"})
-		var marks: Dictionary = profile.get("valedouro_marks", {})
-		if not marks.is_empty():
-			missions.append({"title":"Marcas de Valedouro", "state":marks["state"], "goal":marks["goal"], "reward":marks["reward"]})
-		# MVP 1.0.7.6: active objectives first, ready-to-turn-in next, completed last.
-		# Stable ordering within each state retains the original story progression.
-		var ordered_missions: Array[Dictionary] = []
-		for stage_group in [["active", "investigated"], ["ready"], ["locked", "not_started"], ["completed"]]:
-			for mission_entry in missions:
-				if str(mission_entry.get("state", "")) in stage_group:
-					ordered_missions.append(mission_entry)
-		missions = ordered_missions
+		var missions: Array[Dictionary] = _collect_missions()
 		var page_count: int = maxi(1, int(ceili(float(missions.size()) / 3.0)))
 		quest_page = clampi(quest_page, 0, page_count - 1)
 		var unfinished_count: int = 0
@@ -3810,6 +3724,134 @@ func _draw_classes_panel() -> void:
 	draw_string(font, Vector2(284, 276), "ARQUEIRO       +6 ATQ / +3 DEF | Arcano 185%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("a7e5c6"))
 	draw_string(font, Vector2(284, 328), "C / ESC: fechar | Classe definitiva", HORIZONTAL_ALIGNMENT_LEFT, 395, 13, Color("e5d6ba"))
 	draw_string(font, Vector2(284, 354), "A classe foi escolhida ao criar o personagem." , HORIZONTAL_ALIGNMENT_LEFT, 395, 12, Color("c1d2d3"))
+
+func _collect_missions() -> Array[Dictionary]:
+	var missions: Array[Dictionary] = []
+	var quest_stage: String = str(profile.get("quest", "not_started"))
+	var wolves: int = mini(3, int(profile.get("kills", 0)))
+	var first_goal: String = "Fala com Tessa para iniciar."
+	if quest_stage == "active":
+		first_goal = "Derrota lobos nas proximidades: %d/3" % wolves
+	elif quest_stage == "completed":
+		first_goal = "A vila esta segura."
+	missions.append({"title":"A protecao de Valedouro", "state":quest_stage, "goal":first_goal, "reward":"100 XP | 50 ouro | 2 pocoes", "progress":[wolves,3] if quest_stage == "active" else []})
+	var forest_stage: String = str(profile.get("forest_quest", "locked"))
+	if quest_stage == "completed":
+		var forest_goal: String = "Fala com Tessa para iniciar."
+		if forest_stage == "active":
+			forest_goal = "Explora baus diferentes: %d/2" % int(profile.get("forest_quest_chests", []).size())
+		elif forest_stage == "ready":
+			forest_goal = "Regressa a Tessa para receber a recompensa."
+		elif forest_stage == "completed":
+			forest_goal = "Exploracao concluida."
+		missions.append({"title":"Exploracao da Floresta", "state":forest_stage, "goal":forest_goal, "reward":"200 XP | 150 ouro | 3 pocoes", "progress":[mini(2, int(profile.get("forest_quest_chests", []).size())),2] if forest_stage == "active" else []})
+	if forest_stage == "completed":
+		var guardian_stage: String = str(profile.get("guardian_quest", "locked"))
+		var guardian_goal: String = "Fala com Tessa para iniciar."
+		if guardian_stage == "active":
+			guardian_goal = "Guardião da Ruína: %d/1 | Selo: %d/1" % [mini(1, int(profile.get("guardian_quest_kills", 0))), mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0)))]
+		elif guardian_stage == "ready":
+			guardian_goal = "Regressa a Tessa com o Selo."
+		elif guardian_stage == "completed":
+			guardian_goal = "O Selo foi entregue."
+		missions.append({"title":"O Selo das Ruinas", "state":guardian_stage, "goal":guardian_goal, "reward":"450 XP | 500 ouro | 5 pocoes", "progress":[mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0))),1] if guardian_stage == "active" else []})
+	if str(profile.get("guardian_quest", "locked")) == "completed":
+		var crypt_stage: String = str(profile.get("crypt_quest", "locked"))
+		var crypt_goal: String = "Fala com Tessa para investigar a Cripta."
+		if crypt_stage == "active":
+			crypt_goal = "Vai ao portal a sudeste das ruinas e usa E."
+		elif crypt_stage == "investigated":
+			crypt_goal = "Derrota saqueadores: %d/3" % int(profile.get("crypt_raiders", 0))
+		elif crypt_stage == "ready":
+			crypt_goal = "Regressa a Tessa para concluir."
+		elif crypt_stage == "completed":
+			crypt_goal = "Pista do Sino Partido encontrada."
+		missions.append({"title":"Ecos da Cripta do Sino Partido", "state":crypt_stage, "goal":crypt_goal, "reward":"Pista da historia do Sino Partido", "progress":[mini(3, int(profile.get("crypt_raiders", 0))),3] if crypt_stage == "investigated" else []})
+	var intro_done: bool = bool(profile.get("bank_intro_done", false))
+	missions.append({"title":"A Primeira Entrega", "state":"completed" if intro_done else "active", "goal":"Primeiro deposito no armazem realizado." if intro_done else "Guarda um item com a Guardiã do Armazem.", "reward":"75 ouro | 2 pocoes"})
+	if intro_done:
+		var reserve: Dictionary = profile.get("bank_supply_progress", {})
+		var reserve_done: bool = bool(profile.get("bank_supply_done", false))
+		var reserve_goal: String = "Deposita madeira %d/5 e rocha %d/3." % [int(reserve.get("Fragmento de madeira", 0)), int(reserve.get("Fragmento de rocha", 0))]
+		if reserve_done:
+			reserve_goal = "Reservas de Valedouro abastecidas."
+		missions.append({"title":"A Reserva de Valedouro", "state":"completed" if reserve_done else "active", "goal":reserve_goal, "reward":"180 ouro | 120 XP", "progress":[mini(5, int(reserve.get("Fragmento de madeira", 0)))+mini(3, int(reserve.get("Fragmento de rocha", 0))),8] if not reserve_done else []})
+	if bool(profile.get("dungeon_claimed", false)) and str(profile.get("crypt_quest", "")) == "completed":
+		var echo_stage: String = str(profile.get("bell_echo_quest", "locked"))
+		var echo_goal: String = "Fala com Tessa para iniciar a investigacao."
+		if echo_stage == "active":
+			echo_goal = "Entrega a Tessa metal antigo: %d/3 na mochila." % mini(3, int(profile.get("inventory", {}).get("Fragmento de metal antigo", 0)))
+		elif echo_stage == "completed":
+			echo_goal = "As runas do Sino Partido foram decifradas."
+		missions.append({"title":"O Eco do Sino Partido", "state":echo_stage, "goal":echo_goal, "reward":"180 XP | 240 ouro | 2 pocoes", "progress":[mini(3, int(profile.get("inventory", {}).get("Fragmento de metal antigo", 0))),3] if echo_stage == "active" else []})
+	if str(profile.get("bell_echo_quest", "locked")) == "completed":
+		var rune_stage: String = str(profile.get("rune_ruins_quest", "locked"))
+		var rune_goal: String = "Fala com Tessa para iniciar."
+		if rune_stage == "active":
+			rune_goal = "Examina a pedra no portal das ruinas (E)."
+		elif rune_stage == "ready":
+			rune_goal = "Regressa a Tessa com a inscricao."
+		elif rune_stage == "completed":
+			rune_goal = "Inscricao runica entregue a Tessa."
+		missions.append({"title":"As Pedras que Cantam", "state":rune_stage, "goal":rune_goal, "reward":"250 XP | 300 ouro"})
+	if str(profile.get("rune_ruins_quest", "locked")) == "completed":
+		var watch_stage: String = str(profile.get("rune_watch_quest", "locked"))
+		var watch_goal: String = "Fala com Tessa para iniciar a vigilia."
+		if watch_stage == "active":
+			watch_goal = "Derrota saqueadores: %d/5." % mini(5, int(profile.get("rune_watch_kills", 0)))
+		elif watch_stage == "ready":
+			watch_goal = "Regressa a Tessa para receber a recompensa."
+		elif watch_stage == "completed":
+			watch_goal = "A inscricao runica foi protegida."
+		missions.append({"title":"Vigilia das Runas", "state":watch_stage, "goal":watch_goal, "reward":"300 XP | 350 ouro", "progress":[mini(5, int(profile.get("rune_watch_kills", 0))),5] if watch_stage == "active" else []})
+	var marks: Dictionary = profile.get("valedouro_marks", {})
+	if not marks.is_empty():
+		missions.append({"title":"Marcas de Valedouro", "state":marks["state"], "goal":marks["goal"], "reward":marks["reward"]})
+	# MVP 1.0.7.6: active objectives first, ready-to-turn-in next, completed last.
+	# Stable ordering within each state retains the original story progression.
+	var ordered_missions: Array[Dictionary] = []
+	for stage_group in [["active", "investigated"], ["ready"], ["locked", "not_started"], ["completed"]]:
+		for mission_entry in missions:
+			if str(mission_entry.get("state", "")) in stage_group:
+				ordered_missions.append(mission_entry)
+	missions = ordered_missions
+	return missions
+
+func _draw_quest_tracker() -> void:
+	if player_id == "" or dungeon_active or show_quests or show_inventory or show_shop or show_professions or show_classes or show_skill_tree or show_dialog or show_attributes or show_bank:
+		return
+	var font := ThemeDB.fallback_font
+	var shown: Array[Dictionary] = []
+	for m in _collect_missions():
+		if str(m.get("state", "")) in ["active", "investigated", "ready"]:
+			shown.append(m)
+		if shown.size() >= 3:
+			break
+	if shown.is_empty():
+		return
+	var h := 24.0
+	for m in shown:
+		h += 46.0 if not (m.get("progress", []) as Array).is_empty() else 34.0
+	var box := Rect2(8, 54, 214, h + 4.0)
+	draw_rect(box, Color(0.07, 0.11, 0.13, 0.82))
+	draw_rect(box, Color("a98e58"), false, 1.0)
+	draw_string(font, Vector2(16, 70), "MISSOES (Q)", HORIZONTAL_ALIGNMENT_LEFT, 196, 11, Color("f2d69c"))
+	var y := 78.0
+	for m in shown:
+		var ready: bool = str(m.get("state", "")) == "ready"
+		draw_string(font, Vector2(16, y + 12.0), str(m["title"]), HORIZONTAL_ALIGNMENT_LEFT, 198, 12, Color("a8ebc0") if ready else Color("ffe2a2"))
+		var goal: String = "Pronta: fala com Tessa." if ready else str(m["goal"])
+		if goal.length() > 38:
+			goal = goal.substr(0, 37) + "…"
+		draw_string(font, Vector2(16, y + 25.0), goal, HORIZONTAL_ALIGNMENT_LEFT, 198, 10, Color("d6e2dc"))
+		var prog: Array = m.get("progress", [])
+		if prog.is_empty():
+			y += 34.0
+		else:
+			var frac: float = clampf(float(prog[0]) / maxf(1.0, float(prog[1])), 0.0, 1.0)
+			_bar(Rect2(16, y + 30.0, 198, 9), frac, Color("679cce"), "")
+			draw_string(font, Vector2(16, y + 38.0), "%d/%d" % [int(prog[0]), int(prog[1])], HORIZONTAL_ALIGNMENT_CENTER, 198, 8, Color.WHITE)
+			y += 46.0
 
 func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
