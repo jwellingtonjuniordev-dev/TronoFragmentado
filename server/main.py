@@ -721,6 +721,8 @@ def saved_position(data, pid, fallback):
 
 
 MOVE_INTERVAL, MOVE_BURST = 0.05, 4.
+STARTING_GOLD = 200
+GUARDIAN_DASH_MIN, GUARDIAN_DASH_MAX, GUARDIAN_DASH_STOP, GUARDIAN_DASH_WARNING = 100., 260., 45., 0.8
 
 
 def accept_move(p, now):
@@ -1398,7 +1400,7 @@ async def simulation():
                         # A temporarily crowded spawn area must never stop the entire world loop.
                         m['respawn_at'] = now + 3.0
                         continue
-                    m.update(x=x, y=y, hp=m['max_hp'], alive=True, route=[], next_route_at=0., last_special=now, effects={}, boss_phase=1, pulse_warning=None)
+                    m.update(x=x, y=y, hp=m['max_hp'], alive=True, route=[], next_route_at=0., last_special=now, effects={}, boss_phase=1, pulse_warning=None, dash_warning=None)
                     changed = True
                     if m['kind'] in ('guardiao', 'guardiao_tempestade'):
                         await broadcast({'type':'guardian_spawned', 'text':f'O {monster_name(m["kind"]).upper()} DESPERTOU!' })
@@ -1463,6 +1465,27 @@ async def simulation():
                     await broadcast({'type': 'guardian_pulse_resolved', 'x': warning['x'], 'y': warning['y'],
                                      'radius': warning['radius'], 'phase': warning['phase'], 'hits': hits})
                 continue
+            # Investida do Guardião da Ruína: contra quem o ataca de longe (arco, cajado) ele fecha a
+            # distância depois de um aviso curto. Sem isto, andar para trás vencia-o sem sofrer dano.
+            if m['kind'] == 'guardiao' and m.get('dash_warning') is not None:
+                dash = m['dash_warning']
+                if now >= dash['expires']:
+                    m['dash_warning'] = None
+                    m['last_dash'] = now
+                    target = players.get(dash['target'])
+                    if 'stun' not in m.get('effects', {}) and target and target['name'] and target['hp'] > 0 and not expedition(target) and not target.get('dungeon_active'):
+                        gap = distance(target, m) - GUARDIAN_DASH_STOP
+                        if gap > 0:
+                            ux, uy = (target['x'] - m['x']) / max(1., distance(target, m)), (target['y'] - m['y']) / max(1., distance(target, m))
+                            for _ in range(int(gap // 12) + 1):
+                                m['x'], m['y'] = move_with_obstacles(m['x'], m['y'], ux * min(12., gap), uy * min(12., gap), ignore_id='monster:' + m['id'])
+                                gap -= 12
+                                if gap <= 0:
+                                    break
+                            m['route'] = []
+                            m['next_route_at'] = 0.
+                    changed = True
+                continue
             if 'stun' in m.get('effects', {}):
                 continue
             nearest = min((p for p in players.values() if p['name'] and not expedition(p) and not p.get('dungeon_active') and p['hp'] > 0),
@@ -1470,7 +1493,14 @@ async def simulation():
             if nearest is None:
                 continue
             dist = distance(nearest, m)
-            if 24 < dist < (200 if m['kind']=='guardiao' else 145):
+            if (m['kind'] == 'guardiao' and m.get('pulse_warning') is None and m.get('dash_warning') is None
+                    and GUARDIAN_DASH_MIN < dist <= GUARDIAN_DASH_MAX
+                    and now - m.get('last_dash', now - 99.) >= {1: 5.0, 2: 4.0, 3: 3.5}[m.get('boss_phase', 1)]):
+                m['dash_warning'] = {'target': nearest['id'], 'expires': now + GUARDIAN_DASH_WARNING}
+                await broadcast({'type': 'guardian_dash_warning', 'x': m['x'], 'y': m['y'],
+                                 'tx': nearest['x'], 'ty': nearest['y'], 'duration': GUARDIAN_DASH_WARNING})
+                continue
+            if 24 < dist < (GUARDIAN_DASH_MAX if m['kind']=='guardiao' else 145):
                 step = min(4., dist-24) * (1.35 if m['kind'] in ('guardiao','guardiao_tempestade') and m.get('boss_phase', 1) == 3 else 1.0) * ((0.70 if m['kind'] in ('guardiao','guardiao_tempestade') else 0.45) if 'slow' in m.get('effects', {}) else 1.0)
                 changed = move_monster(m, nearest, step) or changed
             # Guardian: 3 phases; pulse frequency, radius and damage escalate.
@@ -1526,6 +1556,41 @@ app = FastAPI(title='Cronicas do Trono Fragmentado', version=VERSION, lifespan=l
 @app.get('/health')
 def health():
     return {'status':'ok', 'version':VERSION, 'players':len(players)}
+
+# Limite de tentativas de login falhadas: por nome de utilizador e por endereço, numa janela deslizante.
+LOGIN_FAIL_LIMIT = 6
+LOGIN_FAIL_WINDOW = 300.0
+login_failures = {}
+
+
+def login_keys(username, host):
+    return ('u:' + str(username).casefold(), 'h:' + str(host))
+
+
+def login_blocked(keys, now=None):
+    """Segundos até poder tentar de novo (0 = livre)."""
+    now = time.monotonic() if now is None else now
+    wait = 0.0
+    for key in keys:
+        recent = [t for t in login_failures.get(key, []) if now - t < LOGIN_FAIL_WINDOW]
+        if recent:
+            login_failures[key] = recent
+        else:
+            login_failures.pop(key, None)
+        if len(recent) >= LOGIN_FAIL_LIMIT:
+            wait = max(wait, LOGIN_FAIL_WINDOW - (now - recent[0]))
+    return wait
+
+
+def login_failed(keys, now=None):
+    now = time.monotonic() if now is None else now
+    for key in keys:
+        login_failures.setdefault(key, []).append(now)
+
+
+def login_succeeded(keys):
+    login_failures.pop(keys[0], None)       # o endereço continua a contar: só a conta é perdoada
+
 
 @app.websocket('/ws')
 async def socket(ws: WebSocket):
@@ -1584,7 +1649,16 @@ async def socket(ws: WebSocket):
                         await ws.send_json(dict(type='auth_error',text='Nome indisponível ou dados inválidos.'))
                         continue
                 else:
+                    keys = login_keys(username, getattr(getattr(ws, 'client', None), 'host', ''))
+                    wait = login_blocked(keys)
+                    if wait > 0:
+                        await ws.send_json({'type':'auth_error', 'text':'Demasiadas tentativas. Espera %d s.' % math.ceil(wait)})
+                        continue
                     verified = await asyncio.to_thread(authenticate, DB_PATH, username, password)
+                    if verified is None:
+                        login_failed(keys)
+                    else:
+                        login_succeeded(keys)
                 if verified is None:
                     await ws.send_json({'type':'auth_error', 'text':'Credenciais invalidas.'})
                     continue
@@ -1674,7 +1748,7 @@ async def socket(ws: WebSocket):
                     p['gender']=GENDERS.get(str(msg.get('gender', '')).lower(), 'masculino')
                     p['class_locked']=True
                     p['inventory']['Pocao pequena']=2
-                    p['gold']=100
+                    p['gold']=STARTING_GOLD
                 # Migracao: herois anteriores conservam a classe que ja tinham.
                 # A partir desta versao, a classe passa a ser definitiva.
                 p['class_locked'] = True

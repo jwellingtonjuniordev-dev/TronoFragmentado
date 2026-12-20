@@ -41,4 +41,4 @@
 
 ## Versões anteriores
 - Evolução de movimentação, colisões, baús, quests, crafting, classes, inventário, profissões, equipamentos, encantamentos e persistência.
-- Os ficheiros históricos `README_MVP_*`, `LEIA_*` e `NOTAS_*` no projeto preservam detalhes adicionais das entregas anteriores.
+- Os ficheiros históricos `README_MVP_*`, `LEIA_MVP_*`, `NOTAS_*` e `CHANGELOG_*`, agora em `docs/historico/`, preservam detalhes adicionais das entregas anteriores.

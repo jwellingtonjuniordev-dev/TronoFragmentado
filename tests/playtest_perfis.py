@@ -63,6 +63,13 @@ class Bot:
                 elif t == 'profile':
                     before = self.profile.get('hp')
                     self.profile = m
+                elif t == 'guardian_dash_warning':
+                    self.stats['investidas'] = self.stats.get('investidas', 0) + 1
+                elif t == 'monster_attack' and m.get('target_id') == self.id and m.get('kind') == 'guardiao':
+                    self.stats['dano_guardiao'] = self.stats.get('dano_guardiao', 0) + int(m.get('damage', 0))
+                elif t == 'guardian_pulse_resolved':
+                    for h in m.get('hits', []):
+                        if h.get('target_id') == self.id: self.stats['dano_guardiao'] = self.stats.get('dano_guardiao', 0) + int(h.get('damage', 0))
                 elif t == 'monsters':
                     self.monsters = {str(x['id']): x for x in m['monsters']}
                 elif t in ('state', 'join'):
@@ -287,14 +294,22 @@ async def pro(b: Bot):
 
     # ---- sondagens de exploit ----
     # a) speed hack: 2 s a 20 msg/s (cliente real) contra 2 s a ~500 msg/s
-    async def speed(rate):
-        await b.walk_smart((480, 560), stop=20)
-        y0, t = b.pos[1], time.monotonic()
+    async def speed(rate, direction):
+        await b.walk_smart((480, 395), stop=20)  # praça: sem monstros no caminho
+        x0, y0, t = b.pos[0], b.pos[1], time.monotonic()
         while time.monotonic() - t < 2.0:
-            await b.send('move', dx=0, dy=1); await asyncio.sleep(rate)
+            await b.send('move', dx=direction[0], dy=direction[1]); await asyncio.sleep(rate)
         await asyncio.sleep(0.3)
-        return (b.pos[1] - y0) / 2.0
-    normal, fast = await speed(0.05), await speed(0.002)
+        return math.hypot(b.pos[0] - x0, b.pos[1] - y0) / 2.0
+    # um obstáculo ou monstro no caminho dá uma medição falsa: tenta outra direção até haver movimento
+    normal, fast = 0.0, 0.0
+    for direction in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        normal = await speed(0.05, direction)
+        if normal >= 150:
+            fast = await speed(0.002, direction)
+            break
+    if fast == 0.0:
+        b.find('baixa', 'medição de velocidade inconclusiva: o herói não se moveu em nenhuma direção')
     b.note(f'velocidade sustentada: cliente normal {normal:.0f} px/s, cliente modificado {fast:.0f} px/s')
     if fast > max(normal, 1) * 1.6:
         b.find('alta', f'speed hack: mensagens "move" sem limite de ritmo ({normal:.0f} vs {fast:.0f} px/s)')
@@ -333,7 +348,9 @@ async def pro(b: Bot):
     if g:
         hp_before, deaths_before = b.profile['hp'], b.stats['deaths']
         await b.hunt('guardiao', 1, aim=True, potion_at=0.5, use_skill=True, budget=45, kite=True)
-        b.note(f'Guardião da Ruína no nível {lvl}: hp do chefe agora {b.monsters.get(str(g["id"]),{}).get("hp")}, mortes {b.stats["deaths"]-deaths_before}')
+        b.note(f'Guardião da Ruína no nível {lvl}: hp do chefe agora {b.monsters.get(str(g["id"]),{}).get("hp")}, mortes {b.stats["deaths"]-deaths_before}, dano sofrido {b.stats.get("dano_guardiao", 0)}, investidas {b.stats.get("investidas", 0)}')
+        if b.cls == 'Arqueiro' and b.stats.get('dano_guardiao', 0) == 0:
+            b.find('media', 'Guardião: o Arqueiro venceu sem sofrer dano (andar para trás ainda funciona)')
 
 
 async def casual(b: Bot):
@@ -394,11 +411,29 @@ async def run(persona, fn, *args):
                 achados=b.findings, presos=b.stuck_log[:30], log=b.log, avisos=b.notices[-40:])
 
 
+async def sonda_login():
+    """Depois das três partidas: 7 senhas erradas seguidas têm de ser travadas (a conta e o endereço)."""
+    ws = await websockets.connect(URI, max_size=2**24)
+    texts = []
+    for _ in range(world.LOGIN_FAIL_LIMIT + 1):
+        await ws.send(json.dumps(dict(type='auth_login', username='speedrunner', password='errada-errada')))
+        for _ in range(5):
+            m = json.loads(await asyncio.wait_for(ws.recv(), 5))
+            if m.get('type') == 'auth_error':
+                texts.append(m.get('text', ''))
+                break
+    await ws.close()
+    travado = 'Demasiadas' in texts[-1] if texts else False
+    print(f'login  sonda: {len(texts)} respostas, última {texts[-1] if texts else None!r}, travado={travado}', flush=True)
+    return dict(persona='sonda_login', travado=travado, respostas=texts)
+
+
 async def main_():
     res = await asyncio.gather(
         run('iniciante', iniciante, 'novato01', 'Novato', 'Guerreiro'),
         run('pro', pro, 'speedrunner', 'Veloz', 'Arqueiro'),
         run('casual', casual, 'domingueira', 'Luar', 'Mago'))
+    res.append(await sonda_login())
     json.dump(res, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 asyncio.run(main_())

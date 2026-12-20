@@ -13,7 +13,8 @@ def main():
     args = parser.parse_args()
     os.environ["TRONO_REQUIRE_AUTH"] = "1"
     server = uvicorn.Server(uvicorn.Config(
-        "main:app", host="127.0.0.1", port=args.port, timeout_graceful_shutdown=5
+        "main:app", host="127.0.0.1", port=args.port, timeout_graceful_shutdown=5,
+        ws_max_size=65536
     ))
 
     def wait_for_launcher():

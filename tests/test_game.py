@@ -305,7 +305,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
                  guardian_quest='completed', crypt_quest='ready', skill_tree={'Mago': []})
         for _ in range(2):
             await c.send('interact')
-        self.assertEqual((p['gold'], p['level'], p['xp']), (400, 3, 100))
+        self.assertEqual((p['gold'], p['level'], p['xp']), (game.STARTING_GOLD+300, 3, 100))
         self.assertEqual(p['inventory']['Fragmento de metal antigo'], 2)
         await self.finish(c)
         await c.close()
@@ -313,7 +313,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
         c = await self.connect('Aldor')
         await self.finish(c)
         saved = game.load_character('Aldor')
-        self.assertEqual((saved['gold'], saved['level'], saved['xp']), (1080, 5, 160))
+        self.assertEqual((saved['gold'], saved['level'], saved['xp']), (game.STARTING_GOLD+980, 5, 160))
         self.assertIn(saved['inventory']['Fragmento de metal antigo'], (5,6))
         self.assertEqual(saved['crypt_repeat_clears'],1)
         self.assertEqual(saved['skill_tree'], {'Mago': []})
@@ -396,7 +396,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
             key = f'talk{i}' if i < 2 else f'oath{oath}'
             await c.send('journal',action=key)
             await c.send('journal',action=key)
-        self.assertEqual(p['gold'],250)
+        self.assertEqual(p['gold'],game.STARTING_GOLD+150)
         self.assertEqual(p['inventory']['Fragmento de madeira'],0)
 
     async def test_campaign(self):
@@ -415,7 +415,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('partner',c.hero)
         await b.send('journal',action='accept:'+a.id)
         await c.dungeon('enter')
-        for expected in (700,780):
+        for expected in (game.STARTING_GOLD+600,game.STARTING_GOLD+680):
             await b.dungeon('enter')
             self.assertFalse(b.hero.get('dungeon_active'))
             await self.finish(a)
@@ -527,7 +527,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(p['inventory'][goods],1)
             self.assertEqual(p['inventory'][product],0)
             self.assertEqual(p['professions'][trade],50)
-        self.assertEqual(game.load_character('Aldor')['gold'],410)
+        self.assertEqual(game.load_character('Aldor')['gold'],game.STARTING_GOLD+310)
 
     async def test_simultaneous_spawn_can_move(self):
         # Três heróis criados ao mesmo tempo nasciam no mesmo ponto e ficavam presos.
@@ -707,7 +707,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
             p.update(x=x,y=y)
             await c.send('interact')
         self.assertEqual(p['valedouro_marks_step'],4)
-        self.assertEqual(p['gold'],100+game.VALEDOURO_REWARD_GOLD)
+        self.assertEqual(p['gold'],game.STARTING_GOLD+game.VALEDOURO_REWARD_GOLD)
         p.update(dungeon_stage=4,dungeon_claimed=True,crypt_dry_streak=7,crypt_quest='completed')
         with patch.object(game.random,'random',return_value=.99):
             await self.finish(c)
@@ -900,7 +900,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(a.dungeon('attack'),b.dungeon('attack'))
         for c in (a,b):
             saved = game.load_character(c.hero['name'])
-            self.assertEqual(saved['gold'],700)
+            self.assertEqual(saved['gold'],game.STARTING_GOLD+600)
             self.assertEqual(saved['crypt_repeat_clears'],0)
             self.assertTrue(saved['dungeon_claimed'])
 
@@ -958,7 +958,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(member.hero['dungeon_active'])
             self.assertEqual(member.hero['dungeon_run_stage'], 1)
             self.assertEqual(member.hero['dungeon_enemy_hp'], game.CRYPT_MAX_HP[1])
-            self.assertEqual(member.hero['gold'], 100)
+            self.assertEqual(member.hero['gold'], game.STARTING_GOLD)
             self.assertFalse(member.hero['dungeon_claimed'])
 
     async def test_campaign_from_registration(self):
@@ -979,7 +979,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
                 await c.send('auth_register',username=cls,password='teste-local-123')
                 await c.send('name',name=cls,create_only=True,**{'class':cls})
                 p = c.hero
-                self.assertEqual((p['level'],p['gold'],p['combat_class']),(1,100,cls))
+                self.assertEqual((p['level'],p['gold'],p['combat_class']),(1,game.STARTING_GOLD,cls))
                 report = {}
 
                 async def talk(n=1,point=game.TESSA):
@@ -1109,7 +1109,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved['chronicle']['rep'],30)
             self.assertEqual(saved['chronicle']['honor'],title)
             self.assertEqual(saved['inventory'][game.chronicle.TRADES[trade][1]],0)
-            self.assertEqual(saved['gold'],250)
+            self.assertEqual(saved['gold'],game.STARTING_GOLD+150)
 
     async def test_journey_clock(self):
         from types import SimpleNamespace

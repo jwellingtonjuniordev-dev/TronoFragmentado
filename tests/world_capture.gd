@@ -19,7 +19,14 @@ func run():
 		# HERO=x,y: põe o herói do jogador nesse ponto (para ver a luz da noite com TRONO_FORCE_NIGHT=1).
 		var hxy := hero_at.split(",")
 		g.player_id = "teste"
-		g.players["teste"] = {"x": float(hxy[0]), "y": float(hxy[1]), "name": "Teste", "combat_class": "Guerreiro", "gender": "masculino", "equipment": {}}
+		var look := OS.get_environment("HERO_LOOK").split("|")   # género|classe|armadura|arma|mão (opcional)
+		var who := {"x": float(hxy[0]), "y": float(hxy[1]), "name": "Teste", "combat_class": "Guerreiro", "gender": "masculino", "equipment": {}}
+		if look.size() >= 4:
+			who["gender"] = look[0]
+			who["combat_class"] = look[1]
+			who["equipment"] = {"armor": look[2], "weapon": look[3], "offhand": look[4] if look.size() > 4 and look[4] != "" else null}
+		g.players["teste"] = who
+		g.profile = who
 	var whole := Image.create_empty(1920, 1280, false, Image.FORMAT_RGBA8)
 	for ty in 2:
 		for tx in 2:

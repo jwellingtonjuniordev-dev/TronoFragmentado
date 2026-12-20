@@ -118,6 +118,7 @@ const WORLD_H := 1280.0
 const VIEW_W := 960.0
 const VIEW_H := 640.0
 var guardian_pulse_warning: Dictionary = {}
+var guardian_dash_warning: Dictionary = {}   # investida do Guardião da Ruína (linha vermelha até ao alvo)
 var camera_offset := Vector2.ZERO
 var camera_ready := false
 
@@ -1053,6 +1054,7 @@ const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
 const HEROINA_BODY := preload("res://assets/visual110/hero_heroina.png")
 const HeroRigF := preload("res://scripts/hero_rig_f.gd")
 const HeroinaTrajes := preload("res://scripts/heroina_trajes.gd")
+const NightLight := preload("res://scripts/night_light.gd")
 var heroina_trajes_cache: Dictionary = {}
 const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
 # Traje completo pintado por armadura (tools/encaixes/trajes_guerreiro.py), como o do Sino Partido.
@@ -1329,21 +1331,39 @@ var field := preload("res://scripts/adventure.gd").new()
 var trail := preload("res://scripts/expedition.gd").new()
 
 func _input(event: InputEvent) -> void:
+	# Cada etapa devolve true quando tratou o evento; a última faz os cliques no mundo.
+	if _input_overlays_and_function_keys(event):
+		return
+	if _input_session_and_global_keys(event):
+		return
+	if _input_hero_picker_and_panels(event):
+		return
+	if _input_bank_and_inventory(event):
+		return
+	if _input_diary_skills_and_shop(event):
+		return
+	if _input_context_menus_and_hover(event):
+		return
+	_input_world_click(event)
+
+
+# Etapa 1: painéis que ocupam o ecrã (social, praça, diário, percurso) e as teclas F7/F8.
+func _input_overlays_and_function_keys(event: InputEvent) -> bool:
 	if social.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F9]:
 			social.hide()
 			get_viewport().set_input_as_handled()
-		return
+		return true
 	if plaza.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F5,KEY_F6]:
 			plaza.hide()
 			get_viewport().set_input_as_handled()
-		return
+		return true
 	if ledger.visible or confirm_action.visible:
-		return
+		return true
 	if trail.region!="" and login_authorized:
 		(trail if field.data.is_empty() else field).input(self,event)
-		return
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		steady_warnings = not steady_warnings
 		var config := ConfigFile.new()
@@ -1351,51 +1371,61 @@ func _input(event: InputEvent) -> void:
 		config.save(VISUAL_CONFIG)
 		get_viewport().set_input_as_handled()
 		queue_redraw()
-		return
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		_cycle_sfx_volume()
 		get_viewport().set_input_as_handled()
-		return
+		return true
+	return false
+
+
+# Etapa 2: sem sessão não há jogo; teclas globais e Esc nas caixas de texto.
+func _input_session_and_global_keys(event: InputEvent) -> bool:
 	if not login_authorized or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
-		return
+		return true
 	if login_panel != null and login_panel.get_parent().visible:
 		if event is InputEventKey:
 			get_viewport().set_input_as_handled()
-		return
+		return true
 	if not name_input.visible and not saved_hero_picker.visible and not inventory_search_active and not sell_confirm_open and profile.get("name","") != "":
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_F9 and not dungeon_active:
 				social.open()
 				get_viewport().set_input_as_handled()
-				return
+				return true
 			if event.keycode == KEY_F5 or (event.keycode == KEY_F6 and not dungeon_active):
 				_open_chat(event.keycode == KEY_F6)
 				get_viewport().set_input_as_handled()
-				return
+				return true
 			if event.keycode == KEY_V and not dungeon_active:
 				_plaza_send({"type":"adventure","action":"enter"})
-				return
+				return true
 			if event.keycode == KEY_Y and not dungeon_active:
 				_plaza_send({"type":"pickup"})
 				get_viewport().set_input_as_handled()
-				return
+				return true
 		if show_inventory and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.shift_pressed:
 			for target in inventory_click_targets:
 				if target.rect.has_point(event.position) and not str(target.action).begins_with("unequip"):
 					_confirm_packet({"type":"drop","item":target.item,"gear_id":target.get("gear_id","")},"Soltar 1 × "+str(target.item)+" no chão?\nQualquer jogador próximo poderá recolher.")
 					get_viewport().set_input_as_handled()
-					return
+					return true
 	# A caixa LineEdit consome eventos de teclado; tratar ESC antes da GUI.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible or gender_picker.visible):
 		_cancel_hero_creation()
 		get_viewport().set_input_as_handled()
-		return
+		return true
+	return false
+
+
+# Etapa 3: menu de heróis, tecla O, atributos e navegação por páginas.
+func _input_hero_picker_and_panels(event: InputEvent) -> bool:
 	# O menu de herois tem prioridade sobre a navegacao/combate por clique.
 	# Nao marcar o evento como handled: o OptionButton e o seu PopupMenu
 	# precisam de receber o clique atraves do sistema de GUI do Godot.
 	if is_instance_valid(saved_hero_picker) and saved_hero_picker.visible:
 		if event is InputEventMouseButton or event is InputEventMouseMotion:
-			return
+			return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O and not name_input.visible and not inventory_search_active:
 		show_attributes = not show_attributes
 		if show_attributes:
@@ -1403,19 +1433,19 @@ func _input(event: InputEvent) -> void:
 			show_skill_tree = false
 		get_viewport().set_input_as_handled()
 		queue_redraw()
-		return
+		return true
 	if show_attributes and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var point: Vector2 = event.position
 		if Rect2(280,463,399,40).has_point(point) and int(profile.get("attribute_points",0)) > 0:
 			_confirm_packet({"type":"auto_attributes"},"Usar os pontos disponíveis? A cada cinco pontos,\n3 vão para o atributo da classe, 1 para vitalidade e 1 para agilidade.")
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		for i in range(5):
 			if Rect2(640, 167 + i * 58, 38, 32).has_point(point):
 				if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 					socket.send_text(JSON.stringify({"type":"allocate_attribute", "attribute":["forca","vitalidade","destreza","inteligencia","agilidade"][i]}))
 				get_viewport().set_input_as_handled()
-				return
+				return true
 
 	# Capture arrow key presses while a paginated panel is open.
 	# A two-page panel must also be navigable.
@@ -1427,12 +1457,17 @@ func _input(event: InputEvent) -> void:
 			arrow_direction = 1
 		if arrow_direction != 0 and _navigate_paged_panel(arrow_direction):
 			get_viewport().set_input_as_handled()
-			return
+			return true
+	return false
+
+
+# Etapa 4: armazém, mochila (filtros e pesquisa) e cliques na Cripta.
+func _input_bank_and_inventory(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B and not name_input.visible and not inventory_search_active:
 		if not show_bank and not _bank_nearby():
 			notice = "Aproxima-te da Guardiã do Armazém (junto ao Ferreiro) e prime B."
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		show_bank = not show_bank
 		if show_bank:
 			notice = "Guardiã: Bem-vindo ao armazém! Os teus pertences estão seguros comigo."
@@ -1440,7 +1475,7 @@ func _input(event: InputEvent) -> void:
 			show_shop = false
 			bank_page = 0
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if show_bank and not _bank_nearby():
 		show_bank = false
 		notice = "Afastaste-te do armazém."
@@ -1448,11 +1483,11 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			bank_page += 1
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			bank_page = maxi(0, bank_page - 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			for target in bank_click_targets:
 				if target["rect"].has_point(event.position):
@@ -1461,10 +1496,10 @@ func _input(event: InputEvent) -> void:
 					else:
 						notice = "Sem ligacao ao servidor. Nao foi possivel transferir o item."
 					get_viewport().set_input_as_handled()
-					return
+					return true
 		if Rect2(180, 75, 620, 430).has_point(event.position):
 			get_viewport().set_input_as_handled()
-			return
+			return true
 
 	# Filter controls and text search live entirely inside the backpack window.
 	if show_inventory and not name_input.visible and not sell_confirm_open:
@@ -1479,7 +1514,7 @@ func _input(event: InputEvent) -> void:
 				inventory_search += char(event.unicode)
 				inventory_page = 0
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event is InputEventMouseButton and event.pressed:
 			var filter_click: Vector2 = get_global_mouse_position()
 			if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1490,29 +1525,29 @@ func _input(event: InputEvent) -> void:
 						inventory_page = 0
 						inventory_search_active = false
 						get_viewport().set_input_as_handled()
-						return
+						return true
 				if Rect2(511, 273, 100, 20).has_point(filter_click):
 					inventory_rarity_index = (inventory_rarity_index + 1) % INVENTORY_RARITIES.size()
 					inventory_page = 0
 					inventory_search_active = false
 					get_viewport().set_input_as_handled()
-					return
+					return true
 				if Rect2(615, 273, 102, 20).has_point(filter_click):
 					inventory_sort_index = (inventory_sort_index + 1) % INVENTORY_SORTS.size()
 					inventory_page = 0
 					inventory_search_active = false
 					get_viewport().set_input_as_handled()
-					return
+					return true
 				if Rect2(721, 273, 207, 20).has_point(filter_click):
 					inventory_search_active = true
 					get_viewport().set_input_as_handled()
-					return
+					return true
 			elif event.button_index == MOUSE_BUTTON_RIGHT and Rect2(721, 273, 207, 20).has_point(filter_click):
 				inventory_search = ""
 				inventory_page = 0
 				inventory_search_active = false
 				get_viewport().set_input_as_handled()
-				return
+				return true
 	if dungeon_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not name_input.visible:
 		var crypt_mouse := get_global_mouse_position()
 		var crypt_origin := CRYPT_ORIGIN
@@ -1523,7 +1558,12 @@ func _input(event: InputEvent) -> void:
 			dungeon_manual_pause = 1.2
 			dungeon_click_path = _crypt_find_path(dungeon_pos, destination)
 			get_viewport().set_input_as_handled()
-			return
+			return true
+	return false
+
+
+# Etapa 5: diário, talentos, classes, melhoria na forja e confirmação de venda.
+func _input_diary_skills_and_shop(event: InputEvent) -> bool:
 	# Diary controls use viewport coordinates, never world coordinates.
 	if show_quests and event is InputEventMouseButton and event.pressed:
 		var diary_rect: Rect2 = Rect2(155, 55, 650, 465)
@@ -1538,7 +1578,7 @@ func _input(event: InputEvent) -> void:
 				elif Rect2(670, 479, 115, 29).has_point(event.position):
 					quest_page += 1
 			get_viewport().set_input_as_handled()
-			return
+			return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var click_pos: Vector2 = get_global_mouse_position()
 		for slot in range(2):
@@ -1546,7 +1586,7 @@ func _input(event: InputEvent) -> void:
 			if rect.has_point(click_pos) and not show_shop and not show_inventory and not show_dialog and not show_quests and not show_professions and not show_classes and not show_skill_tree:
 				_hotbar_action(slot)
 				get_viewport().set_input_as_handled()
-				return
+				return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and show_skill_tree:
 		var tree_click: Vector2 = get_global_mouse_position()
 		var selected_node: String = ""
@@ -1558,7 +1598,7 @@ func _input(event: InputEvent) -> void:
 		if selected_node != "" and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			socket.send_text(JSON.stringify({"type":"unlock_skill_node", "node":selected_node}))
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and show_classes:
 		var class_mouse: Vector2 = get_global_mouse_position()
 		for j in range(3):
@@ -1568,9 +1608,9 @@ func _input(event: InputEvent) -> void:
 					notice = "Classe definitiva: " + str(profile.get("combat_class", "Guerreiro"))
 				show_classes = false
 				get_viewport().set_input_as_handled()
-				return
+				return true
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U and not name_input.visible:
 		if show_shop and smith_mode == "upgrade":
 			show_shop = false
@@ -1585,7 +1625,7 @@ func _input(event: InputEvent) -> void:
 			notice = "Aproxima-te do Ferreiro para abrir as melhorias (U)."
 		upgrade_confirm_slot = ""
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if smith_mode == "upgrade" and show_shop and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mouse_pos := get_global_mouse_position()
 		for j in range(3):
@@ -1599,7 +1639,7 @@ func _input(event: InputEvent) -> void:
 						socket.send_text(JSON.stringify({"type":"enchant", "slot":upgrade_confirm_slot, "enchant":enchant_name}))
 					upgrade_confirm_slot = ""
 				get_viewport().set_input_as_handled()
-				return
+				return true
 		for i in range(3):
 			var slot_rect := Rect2(30, 130 + i * 98, 404, 88)
 			if slot_rect.has_point(mouse_pos):
@@ -1611,11 +1651,11 @@ func _input(event: InputEvent) -> void:
 				else:
 					upgrade_confirm_slot = slot_name
 				get_viewport().set_input_as_handled()
-				return
+				return true
 	if sell_confirm_open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		sell_confirm_open = false
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if sell_confirm_open and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var point := get_global_mouse_position()
@@ -1633,53 +1673,58 @@ func _input(event: InputEvent) -> void:
 			elif Rect2(696, 350, 185, 43).has_point(point):
 				sell_confirm_open = false
 		get_viewport().set_input_as_handled()
-		return
+		return true
+	return false
+
+
+# Etapa 6: botão direito, cliques nos painéis e movimento do rato.
+func _input_context_menus_and_hover(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		click_attack_target_id = ""
 		var click := get_global_mouse_position()
 		if click.y < 44.0 or click.y > 540.0 or name_input.visible or not players.has(player_id):
-			return
+			return true
 		if show_inventory and Rect2(495, 60, 448, 458).has_point(click):
 			for target in inventory_click_targets:
 				if target["rect"].has_point(click):
 					_ask_sell(str(target["item"]), str(target.get("gear_id", "")))
 					get_viewport().set_input_as_handled()
-					return
+					return true
 		# Evita movimentacao ao clicar nas janelas.
 		if (show_inventory and Rect2(495, 60, 448, 458).has_point(click)) or (show_quests and Rect2(155, 55, 650, 465).has_point(click)):
-			return
+			return true
 		if show_shop or show_dialog:
-			return
+			return true
 		# Botao direito reservado para venda e acoes de contexto.
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if event is InputEventMouseButton and event.pressed and show_inventory and Rect2(495, 60, 448, 458).has_point(get_global_mouse_position()):
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			inventory_page += 1
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			inventory_page = maxi(0, inventory_page - 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 	if event is InputEventMouseButton and event.pressed and show_shop and smith_mode == "craft" and Rect2(16, 62, 420, 455).has_point(get_global_mouse_position()):
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			smith_recipe_page = mini(int(ceili(float(SMITH_RECIPES.size()) / 5.0)) - 1, smith_recipe_page + 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			smith_recipe_page = maxi(0, smith_recipe_page - 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 	if event is InputEventMouseButton and event.pressed and show_shop and smith_mode == "shop" and Rect2(16, 62, 435, 520).has_point(get_global_mouse_position()):
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			sell_page = mini(_shop_page_count() - 1, sell_page + 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			sell_page = maxi(0, sell_page - 1)
 			get_viewport().set_input_as_handled()
-			return
+			return true
 	if event is InputEventMouseMotion:
 		var mouse := get_global_mouse_position()
 		hover_item = ""
@@ -1694,6 +1739,11 @@ func _input(event: InputEvent) -> void:
 			for target in shop_click_targets:
 				if target["rect"].has_point(mouse):
 					hover_item = str(target["item"])
+	return false
+
+
+# Etapa 7: cliques com o botão esquerdo no mundo (atacar, apanhar, mover).
+func _input_world_click(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var mouse := get_global_mouse_position()
 		if smith_dialog and show_dialog:
@@ -2432,7 +2482,24 @@ func _draw_hotbar() -> void:
 			draw_string(font, Vector2(x + 8.0, HOTBAR_Y + 29.0), "%.1f" % left, HORIZONTAL_ALIGNMENT_LEFT, 34, 14, Color.WHITE)
 
 func _process(delta: float) -> void:
-	# Smooth local presentation only; the server remains authoritative for positions.
+	# Etapas do quadro: temporizadores, rede, sessão, atalhos, movimento. Cada uma tem a sua função.
+	_tick_timers(delta)
+	if _poll_socket():
+		return
+	if not _session_ready(delta):
+		return
+	if _journal_or_trail_frame(delta):
+		return
+	_handle_panel_hotkeys()
+	if not _handle_action_keys(delta):
+		return
+	_send_movement_and_interactions(delta)
+	_update_camera(delta)
+	queue_redraw()
+
+
+# Etapa 1: temporizadores e animações locais (o servidor continua a mandar nas posições).
+func _tick_timers(delta: float) -> void:
 	if dungeon_active:
 		var smoothing := clampf(delta * 11.0, 0.0, 1.0)
 		dungeon_hero_visual = dungeon_hero_visual.lerp(Vector2(dungeon_pos), smoothing)
@@ -2480,6 +2547,14 @@ func _process(delta: float) -> void:
 		guardian_pulse_warning["remaining"] = maxf(0.0, float(guardian_pulse_warning.get("remaining", 0.0)) - delta)
 		if float(guardian_pulse_warning["remaining"]) <= 0.0:
 			guardian_pulse_warning.clear()
+	if not guardian_dash_warning.is_empty():
+		guardian_dash_warning["remaining"] = maxf(0.0, float(guardian_dash_warning.get("remaining", 0.0)) - delta)
+		if float(guardian_dash_warning["remaining"]) <= 0.0:
+			guardian_dash_warning.clear()
+
+
+# Etapa 2: lê os pacotes do servidor. Devolve true se o quadro deve terminar (logout confirmado).
+func _poll_socket() -> bool:
 	socket.poll()
 	var current_socket_state := socket.get_ready_state()
 	if current_socket_state != login_last_socket_state:
@@ -2491,299 +2566,313 @@ func _process(delta: float) -> void:
 			continue
 		if str(payload.get("type", "")).begins_with("auth_"):
 			print("[TRONO AUTH] evento=", payload.get("type", ""))
-		match payload.get("type", ""):
-			"social":
-				social.update_data(payload)
-				if not social.visible:
-					notice = str(payload.get("text",""))
-			"ground":
-				ground_items = payload.get("items",[])
-			"chat":
-				plaza.receive(payload.channel,payload.sender,payload.text)
-			"auth_required":
-				login_required = true
-				_login_show()
-				_login_resume()
-			"auth_ok":
-				login_authorized = true
-				login_required = true
-				logout_button.visible = true
-				logout_button.disabled = false
-				logout_button.text = "Terminar sessao"
-				if payload.has("token"):
-					_login_store_token(str(payload.get("token", "")))
-				_login_hide()
-			"auth_logged_out":
-				_login_logout_complete()
-				return
-			"auth_error":
-				reconnect_hero = ""
-				logout_pending = false
-				login_sent_resume = false
-				logout_button.disabled = false
-				logout_button.text = "Terminar sessao"
-				login_authorized = false
-				_login_clear_token()
-				login_feedback.text = str(payload.get("text", "Credenciais ou sessao invalidas."))
-				_login_show()
-			"hero_name_check":
-				# Respostas atrasadas não podem reabrir a criação cancelada.
-				if not name_input.visible:
-					continue
-				var candidate := str(payload.get("name", ""))
-				if bool(payload.get("exists", false)):
-					notice = "O nome '" + candidate + "' ja existe. Escolhe outro nome."
-					name_input.show()
-					class_picker.hide()
-					gender_picker.hide()
-					name_input.grab_focus()
-				else:
-					pending_new_hero_name = candidate
-					notice = "Nome disponivel. Escolhe primeiro o genero do heroi, depois a classe."
-					pending_new_hero_gender = ""
-					class_picker.hide()
-					gender_picker.select(-1)
-					gender_picker.show()
-			"hero_list":
-				_refresh_saved_hero_picker(payload.get("heroes", []))
-				if initial_list and reconnect_hero.is_empty() and not name_input.visible:
-					saved_hero_picker.show()
-					if saved_hero_picker.item_count == 1:
-						saved_hero_picker.set_item_text(0,"Sem heróis nesta conta · N para criar")
-				initial_list = false
-				if not reconnect_hero.is_empty():
-					for i in range(1, saved_hero_picker.item_count):
-						if saved_hero_picker.get_item_text(i) == reconnect_hero:
-							_on_saved_hero_selected(i)
-							break
-					reconnect_hero = ""
-			"hero_selected":
-				plaza.clear_session()
-				social.clear_session()
-				# O servidor confirmou que os dados do personagem foram carregados.
-				remembered_hero = str(payload.get("name", ""))
-				saved_hero_picker.hide()
-				name_input.hide()
+		if _handle_server_message(payload):
+			return true
+	return false
+
+
+# Uma mensagem do servidor. Devolve true se o quadro deve terminar.
+func _handle_server_message(payload) -> bool:
+	match payload.get("type", ""):
+		"social":
+			social.update_data(payload)
+			if not social.visible:
+				notice = str(payload.get("text",""))
+		"ground":
+			ground_items = payload.get("items",[])
+		"chat":
+			plaza.receive(payload.channel,payload.sender,payload.text)
+		"auth_required":
+			login_required = true
+			_login_show()
+			_login_resume()
+		"auth_ok":
+			login_authorized = true
+			login_required = true
+			logout_button.visible = true
+			logout_button.disabled = false
+			logout_button.text = "Terminar sessao"
+			if payload.has("token"):
+				_login_store_token(str(payload.get("token", "")))
+			_login_hide()
+		"auth_logged_out":
+			_login_logout_complete()
+			return true
+		"auth_error":
+			reconnect_hero = ""
+			logout_pending = false
+			login_sent_resume = false
+			logout_button.disabled = false
+			logout_button.text = "Terminar sessao"
+			login_authorized = false
+			_login_clear_token()
+			login_feedback.text = str(payload.get("text", "Credenciais ou sessao invalidas."))
+			_login_show()
+		"hero_name_check":
+			# Respostas atrasadas não podem reabrir a criação cancelada.
+			if not name_input.visible:
+				return false
+			var candidate := str(payload.get("name", ""))
+			if bool(payload.get("exists", false)):
+				notice = "O nome '" + candidate + "' ja existe. Escolhe outro nome."
+				name_input.show()
 				class_picker.hide()
+				gender_picker.hide()
+				name_input.grab_focus()
+			else:
+				pending_new_hero_name = candidate
+				notice = "Nome disponivel. Escolhe primeiro o genero do heroi, depois a classe."
+				pending_new_hero_gender = ""
+				class_picker.hide()
+				gender_picker.select(-1)
+				gender_picker.show()
+		"hero_list":
+			_refresh_saved_hero_picker(payload.get("heroes", []))
+			if initial_list and reconnect_hero.is_empty() and not name_input.visible:
+				saved_hero_picker.show()
+				if saved_hero_picker.item_count == 1:
+					saved_hero_picker.set_item_text(0,"Sem heróis nesta conta · N para criar")
+			initial_list = false
+			if not reconnect_hero.is_empty():
+				for i in range(1, saved_hero_picker.item_count):
+					if saved_hero_picker.get_item_text(i) == reconnect_hero:
+						_on_saved_hero_selected(i)
+						break
+				reconnect_hero = ""
+		"hero_selected":
+			plaza.clear_session()
+			social.clear_session()
+			# O servidor confirmou que os dados do personagem foram carregados.
+			remembered_hero = str(payload.get("name", ""))
+			saved_hero_picker.hide()
+			name_input.hide()
+			class_picker.hide()
+			var cfg := ConfigFile.new()
+			cfg.set_value("hero", "name", remembered_hero)
+			cfg.save(HERO_CONFIG)
+			notice = "A jogar com " + remembered_hero + " · F4 Campanha e grupos"
+		"welcome":
+			DisplayServer.window_set_title("Crónicas do Trono Fragmentado")
+			if login_authorized:
+				_login_hide()
+			player_id = str(payload.get("id", ""))
+			# Uma nova ligacao deve substituir o estado da sessao anterior.
+			players.clear()
+			initial_list = true
+			socket.send_text(JSON.stringify({"type":"list_heroes"}))
+			for p in payload.get("players", []):
+				players[str(p["id"])] = p
+			_set_monsters(payload.get("monsters", []))
+			var active_guardians := PackedStringArray()
+			for boss in payload.get("monsters", []):
+				if str(boss.get("kind", "")) in ["guardiao", "guardiao_tempestade"] and bool(boss.get("alive", false)):
+					active_guardians.append(_guardian_title(boss))
+			guardian_banner = "  ·  ".join(active_guardians)
+			guardian_banner_time = 5.0 if not active_guardians.is_empty() else 0.0
+		"join", "state":
+			var p = payload.get("player", {})
+			if p.has("id"):
+				players[p["id"]] = p
+		"leave":
+			players.erase(payload.get("id", ""))
+		"monsters":
+			_set_monsters(payload.get("monsters", []))
+		"field":
+			field.target=field.point(payload.pos)
+		"profile":
+			profile = payload
+			field.sync(payload)
+			trail.sync(self,payload)
+			dungeon_active = bool(payload.get("dungeon_active", false))
+			if not dungeon_active:
+				dungeon_click_path.clear()
+				dungeon_auto_attack_elapsed = 0.0
+				dungeon_auto_route.clear()
+			var new_crypt_stage := int(payload.get("dungeon_stage", 0))
+			if new_crypt_stage != dungeon_stage or not dungeon_active:
+				dungeon_click_path.clear()
+				dungeon_auto_route.clear()
+			dungeon_stage = new_crypt_stage
+			if dungeon_visual_stage != dungeon_stage:
+				dungeon_visual_stage = dungeon_stage
+				dungeon_hero_visual = Vector2(CRYPT_HERO_START)
+				dungeon_enemy_visual = Vector2(CRYPT_ENEMY_START)
+				dungeon_last_enemy_hp = -1
+			var crypt_hp := int(payload.get("dungeon_enemy_hp", 0))
+			if dungeon_active and dungeon_last_enemy_hp > crypt_hp and crypt_hp > 0:
+				_play_basic_attack_audio()
+				dungeon_hit_flash = 0.25
+				dungeon_attack_flash = 0.35
+				var aim := Vector2(dungeon_enemy_pos - dungeon_pos)
+				if aim.length_squared() > 0.0:
+					dungeon_facing = aim.normalized()
+			dungeon_enemy_hp = crypt_hp
+			dungeon_boss_phase = int(payload.get("dungeon_boss_phase", 0))
+			dungeon_enemy_attack_in = float(payload.get("dungeon_enemy_attack_in", 0.0))
+			dungeon_special_in = float(payload.get("dungeon_special_in", 0.0))
+			dungeon_special_cells.clear()
+			var warning_cells: Array = payload.get("dungeon_special_cells", [])
+			for warning_cell in warning_cells:
+				if warning_cell is Array and warning_cell.size() >= 2:
+					dungeon_special_cells.append(Vector2i(int(warning_cell[0]), int(warning_cell[1])))
+			dungeon_last_enemy_hp = crypt_hp
+			var old_crypt_pos: Vector2i = dungeon_pos
+			var crypt_cell: Array = payload.get("dungeon_pos", [CRYPT_HERO_START.x, CRYPT_HERO_START.y])
+			if crypt_cell.size() >= 2:
+				dungeon_pos = Vector2i(int(crypt_cell[0]), int(crypt_cell[1]))
+			var hero_step: Vector2i = dungeon_pos - old_crypt_pos
+			if hero_step.x != 0:
+				dungeon_hero_facing = "right" if hero_step.x > 0 else "left"
+			elif hero_step.y != 0:
+				dungeon_hero_facing = "down" if hero_step.y > 0 else "up"
+			if not dungeon_click_path.is_empty() and dungeon_pos == dungeon_click_path[0]:
+				dungeon_click_path.pop_front()
+			if not dungeon_auto_route.is_empty() and dungeon_pos == dungeon_auto_route[0]:
+				dungeon_auto_route.pop_front()
+			var enemy_cell: Array = payload.get("dungeon_enemy_pos", [CRYPT_ENEMY_START.x, CRYPT_ENEMY_START.y])
+			if enemy_cell.size() >= 2:
+				dungeon_enemy_pos = Vector2i(int(enemy_cell[0]), int(enemy_cell[1]))
+			dungeon_enemy_name = str(payload.get("dungeon_enemy_name", "Inimigo"))
+			chest_server_clock_offset = float(payload.get("server_time", Time.get_unix_time_from_system())) - Time.get_unix_time_from_system()
+		"guardian_spawned":
+			guardian_banner = str(payload.get("text", "UM GUARDIÃO DESPERTOU!"))
+			guardian_banner_time = 6.0
+		"skill_cast":
+			var skill_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			var is_class_skill: bool = bool(payload.get("class_skill", false))
+			var fx_color: Color = Color("ffd36a") if str(payload.get("class_name", "")) == "Guerreiro" else Color("b88aff") if str(payload.get("class_name", "")) == "Mago" else Color("8cf1b4")
+			_add_combat_effect(skill_pos + Vector2(0, -20), str(payload.get("label", "GOLPE ARCANO")) + "!", fx_color if is_class_skill else Color("c59aff"))
+			if is_class_skill or str(payload.get("class_name", "")) in ["Mago", "Arqueiro"]:
+				class_cast_fx.append({"pos":skill_pos, "source":Vector2(float(payload.get("source_x", 0.0)), float(payload.get("source_y", 0.0))), "class":str(payload.get("class_name", "")), "elapsed":0.0, "duration":0.65})
+				if class_cast_fx.size() > 24:
+					class_cast_fx.pop_front()
+			if str(payload.get("attacker_id", "")) == player_id:
+				var cast_slot: int = int(payload.get("slot", 2 if is_class_skill else 1))
+				if cast_slot == 3 or cast_slot == 5:
+					extra_cd[cast_slot] = float(payload.get("cooldown", 3.0))
+				elif is_class_skill:
+					class_skill_cooldown_left = float(payload.get("cooldown", 4.5))
+				else:
+					skill_cooldown_left = float(payload.get("cooldown", 3.0))
+				_play_feedback("spell")
+				attack_flash_remaining = 0.28 if str(profile.get("combat_class", "")) == "Guerreiro" else 0.0
+				attack_anim_left = 0.42
+		"combat_hit":
+			var hit_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(hit_pos, ("CRITICO -%d!" if bool(payload.get("critical", false)) else "HIT -%d") % int(payload.get("damage", 0)), Color("ff6f56") if bool(payload.get("critical", false)) else Color("ffdf9b"), 1.5 if bool(payload.get("critical", false)) else 1.0)
+			actor_hurt["m:" + str(payload.get("target_id", ""))] = 0.24
+			if str(payload.get("attacker_id", "")) == player_id:
+				var ranged_skill: bool = bool(payload.get("skill", false)) and str(profile.get("combat_class", "")) in ["Mago", "Arqueiro"]
+				if ranged_skill:
+					return false
+				_play_basic_attack_audio()
+				attack_flash_remaining = 0.16
+				attack_anim_left = 0.30
+				if players.has(player_id):
+					var attacker_data: Dictionary = players[player_id]
+					var attack_origin := Vector2(float(attacker_data.get("x", 0.0)), float(attacker_data.get("y", 0.0)))
+					var combat_class_name: String = str(profile.get("combat_class", "Guerreiro"))
+					basic_attack_direction = (hit_pos - attack_origin).normalized()
+					if basic_attack_direction.length_squared() < 0.01:
+						basic_attack_direction = Vector2.RIGHT
+					basic_impacts.append({"pos":hit_pos + Vector2(0, -25), "class":combat_class_name, "elapsed":0.0, "duration":0.38})
+					if basic_impacts.size() > 24:
+						basic_impacts.pop_front()
+					if combat_class_name == "Mago" or combat_class_name == "Arqueiro":
+						basic_projectiles.append({"from":attack_origin + Vector2(0, -28), "to":hit_pos + Vector2(0, -26), "class":combat_class_name, "elapsed":0.0, "duration":0.26})
+						if basic_projectiles.size() > 18:
+							basic_projectiles.pop_front()
+		"healing_effect":
+			var heal_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(heal_at, "+%d HP" % int(payload.get("amount", 0)), Color("8dffac"), 1.3)
+		"guardian_phase":
+			guardian_banner = str(payload.get("text", "O GUARDIAO MUDOU DE FASE!"))
+			guardian_banner_time = 6.0
+			var phase_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(phase_pos + Vector2(0, -55), "FASE %d!" % int(payload.get("phase", 2)), Color("ff9d60"), 2.0)
+		"guardian_dash_warning":
+			guardian_dash_warning = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "tx": float(payload.get("tx", 0.0)), "ty": float(payload.get("ty", 0.0)), "duration": float(payload.get("duration", 0.8)), "remaining": float(payload.get("duration", 0.8))}
+		"guardian_pulse_warning":
+			guardian_pulse_warning = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "radius": float(payload.get("radius", 92.0)), "duration": float(payload.get("duration", 1.65)), "remaining": float(payload.get("duration", 1.65))}
+			_add_combat_effect(Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0))) + Vector2(0, -58), "PULSO! SAI DA AREA!", Color("ff8c72"), 1.2)
+		"guardian_pulse_resolved":
+			guardian_pulse_warning.clear()
+			var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.3)
+			for hit in payload.get("hits", []):
+				var struck_at := Vector2(float(hit.get("target_x", 0.0)), float(hit.get("target_y", 0.0)))
+				_add_combat_effect(struck_at, "HIT -%d" % int(hit.get("damage", 0)), Color("e8a4ff"), 1.3)
+				actor_hurt["p:" + str(hit.get("target_id", ""))] = 0.34
+		"guardian_special":
+			var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.5)
+			var struck_at := Vector2(float(payload.get("target_x", 0.0)), float(payload.get("target_y", 0.0)))
+			_add_combat_effect(struck_at, "HIT -%d" % int(payload.get("damage", 0)), Color("e8a4ff"), 1.3)
+			actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.34
+			monster_attack_anim["m:" + str(payload.get("attacker_id", ""))] = MONSTER_ATTACK_DURATION
+		"monster_attack":
+			var monster_key := "m:" + str(payload.get("attacker_id", ""))
+			monster_attack_anim[monster_key] = MONSTER_ATTACK_DURATION
+			var damage_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			var source := Vector2(float(payload.get("attacker_x", damage_at.x)), float(payload.get("attacker_y", damage_at.y)))
+			var motion: Dictionary = actor_motion.get(monster_key, {})
+			var attack_facing := _facing_from_vector(damage_at - source, str(motion.get("facing", "down")))
+			monster_attack_facing[monster_key] = attack_facing
+			if not motion.is_empty():
+				motion["facing"] = attack_facing
+			_add_combat_effect(damage_at, "MISS" if bool(payload.get("miss", false)) else ("0" if int(payload.get("damage", 0)) == 0 else "HIT -%d" % int(payload.get("damage", 0))), Color("a8c7d4") if bool(payload.get("miss", false)) or int(payload.get("damage", 0)) == 0 else Color("ff8e86"), 1.1)
+			actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.24
+			if str(payload.get("target_id", "")) == player_id and int(payload.get("damage", 0)) > 0:
+				_play_feedback("hurt")
+		"chest_reward":
+			var reward_at := Vector2(float(payload.get("x", 1735.0)), float(payload.get("y", 1060.0)))
+			_add_combat_effect(reward_at, "+%d ouro  +%d XP  +%d pocoes" % [int(payload.get("gold", 0)), int(payload.get("xp", 0)), int(payload.get("potions", 0))], Color("ffdc83"), 1.8)
+		"combat_reward":
+			var reward_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(reward_pos, "+%d XP  +%d ouro" % [int(payload.get("xp", 0)), int(payload.get("gold", 0))], Color("a9f0ac"), 1.35)
+		"notice":
+			notice = str(payload.get("text", ""))
+			if notice.begins_with("Sino Partido purificado!"):
+				crypt_victory_first = true
+				crypt_victory_time = 8.0
+			elif notice.begins_with("Cripta purificada novamente!"):
+				crypt_victory_first = false
+				crypt_victory_time = 8.0
+			if notice.begins_with("Heroi ") and notice.ends_with(" carregado e guardado."):
+				remembered_hero = notice.trim_prefix("Heroi ").trim_suffix(" carregado e guardado.")
 				var cfg := ConfigFile.new()
 				cfg.set_value("hero", "name", remembered_hero)
 				cfg.save(HERO_CONFIG)
-				notice = "A jogar com " + remembered_hero + " · F4 Campanha e grupos"
-			"welcome":
-				DisplayServer.window_set_title("Crónicas do Trono Fragmentado")
-				if login_authorized:
-					_login_hide()
-				player_id = str(payload.get("id", ""))
-				# Uma nova ligacao deve substituir o estado da sessao anterior.
-				players.clear()
-				initial_list = true
 				socket.send_text(JSON.stringify({"type":"list_heroes"}))
-				for p in payload.get("players", []):
-					players[str(p["id"])] = p
-				_set_monsters(payload.get("monsters", []))
-				var active_guardians := PackedStringArray()
-				for boss in payload.get("monsters", []):
-					if str(boss.get("kind", "")) in ["guardiao", "guardiao_tempestade"] and bool(boss.get("alive", false)):
-						active_guardians.append(_guardian_title(boss))
-				guardian_banner = "  ·  ".join(active_guardians)
-				guardian_banner_time = 5.0 if not active_guardians.is_empty() else 0.0
-			"join", "state":
-				var p = payload.get("player", {})
-				if p.has("id"):
-					players[p["id"]] = p
-			"leave":
-				players.erase(payload.get("id", ""))
-			"monsters":
-				_set_monsters(payload.get("monsters", []))
-			"field":
-				field.target=field.point(payload.pos)
-			"profile":
-				profile = payload
-				field.sync(payload)
-				trail.sync(self,payload)
-				dungeon_active = bool(payload.get("dungeon_active", false))
-				if not dungeon_active:
-					dungeon_click_path.clear()
-					dungeon_auto_attack_elapsed = 0.0
-					dungeon_auto_route.clear()
-				var new_crypt_stage := int(payload.get("dungeon_stage", 0))
-				if new_crypt_stage != dungeon_stage or not dungeon_active:
-					dungeon_click_path.clear()
-					dungeon_auto_route.clear()
-				dungeon_stage = new_crypt_stage
-				if dungeon_visual_stage != dungeon_stage:
-					dungeon_visual_stage = dungeon_stage
-					dungeon_hero_visual = Vector2(CRYPT_HERO_START)
-					dungeon_enemy_visual = Vector2(CRYPT_ENEMY_START)
-					dungeon_last_enemy_hp = -1
-				var crypt_hp := int(payload.get("dungeon_enemy_hp", 0))
-				if dungeon_active and dungeon_last_enemy_hp > crypt_hp and crypt_hp > 0:
-					_play_basic_attack_audio()
-					dungeon_hit_flash = 0.25
-					dungeon_attack_flash = 0.35
-					var aim := Vector2(dungeon_enemy_pos - dungeon_pos)
-					if aim.length_squared() > 0.0:
-						dungeon_facing = aim.normalized()
-				dungeon_enemy_hp = crypt_hp
-				dungeon_boss_phase = int(payload.get("dungeon_boss_phase", 0))
-				dungeon_enemy_attack_in = float(payload.get("dungeon_enemy_attack_in", 0.0))
-				dungeon_special_in = float(payload.get("dungeon_special_in", 0.0))
-				dungeon_special_cells.clear()
-				var warning_cells: Array = payload.get("dungeon_special_cells", [])
-				for warning_cell in warning_cells:
-					if warning_cell is Array and warning_cell.size() >= 2:
-						dungeon_special_cells.append(Vector2i(int(warning_cell[0]), int(warning_cell[1])))
-				dungeon_last_enemy_hp = crypt_hp
-				var old_crypt_pos: Vector2i = dungeon_pos
-				var crypt_cell: Array = payload.get("dungeon_pos", [CRYPT_HERO_START.x, CRYPT_HERO_START.y])
-				if crypt_cell.size() >= 2:
-					dungeon_pos = Vector2i(int(crypt_cell[0]), int(crypt_cell[1]))
-				var hero_step: Vector2i = dungeon_pos - old_crypt_pos
-				if hero_step.x != 0:
-					dungeon_hero_facing = "right" if hero_step.x > 0 else "left"
-				elif hero_step.y != 0:
-					dungeon_hero_facing = "down" if hero_step.y > 0 else "up"
-				if not dungeon_click_path.is_empty() and dungeon_pos == dungeon_click_path[0]:
-					dungeon_click_path.pop_front()
-				if not dungeon_auto_route.is_empty() and dungeon_pos == dungeon_auto_route[0]:
-					dungeon_auto_route.pop_front()
-				var enemy_cell: Array = payload.get("dungeon_enemy_pos", [CRYPT_ENEMY_START.x, CRYPT_ENEMY_START.y])
-				if enemy_cell.size() >= 2:
-					dungeon_enemy_pos = Vector2i(int(enemy_cell[0]), int(enemy_cell[1]))
-				dungeon_enemy_name = str(payload.get("dungeon_enemy_name", "Inimigo"))
-				chest_server_clock_offset = float(payload.get("server_time", Time.get_unix_time_from_system())) - Time.get_unix_time_from_system()
-			"guardian_spawned":
-				guardian_banner = str(payload.get("text", "UM GUARDIÃO DESPERTOU!"))
-				guardian_banner_time = 6.0
-			"skill_cast":
-				var skill_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				var is_class_skill: bool = bool(payload.get("class_skill", false))
-				var fx_color: Color = Color("ffd36a") if str(payload.get("class_name", "")) == "Guerreiro" else Color("b88aff") if str(payload.get("class_name", "")) == "Mago" else Color("8cf1b4")
-				_add_combat_effect(skill_pos + Vector2(0, -20), str(payload.get("label", "GOLPE ARCANO")) + "!", fx_color if is_class_skill else Color("c59aff"))
-				if is_class_skill or str(payload.get("class_name", "")) in ["Mago", "Arqueiro"]:
-					class_cast_fx.append({"pos":skill_pos, "source":Vector2(float(payload.get("source_x", 0.0)), float(payload.get("source_y", 0.0))), "class":str(payload.get("class_name", "")), "elapsed":0.0, "duration":0.65})
-					if class_cast_fx.size() > 24:
-						class_cast_fx.pop_front()
-				if str(payload.get("attacker_id", "")) == player_id:
-					var cast_slot: int = int(payload.get("slot", 2 if is_class_skill else 1))
-					if cast_slot == 3 or cast_slot == 5:
-						extra_cd[cast_slot] = float(payload.get("cooldown", 3.0))
-					elif is_class_skill:
-						class_skill_cooldown_left = float(payload.get("cooldown", 4.5))
-					else:
-						skill_cooldown_left = float(payload.get("cooldown", 3.0))
-					_play_feedback("spell")
-					attack_flash_remaining = 0.28 if str(profile.get("combat_class", "")) == "Guerreiro" else 0.0
-					attack_anim_left = 0.42
-			"combat_hit":
-				var hit_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(hit_pos, ("CRITICO -%d!" if bool(payload.get("critical", false)) else "HIT -%d") % int(payload.get("damage", 0)), Color("ff6f56") if bool(payload.get("critical", false)) else Color("ffdf9b"), 1.5 if bool(payload.get("critical", false)) else 1.0)
-				actor_hurt["m:" + str(payload.get("target_id", ""))] = 0.24
-				if str(payload.get("attacker_id", "")) == player_id:
-					var ranged_skill: bool = bool(payload.get("skill", false)) and str(profile.get("combat_class", "")) in ["Mago", "Arqueiro"]
-					if ranged_skill:
-						continue
-					_play_basic_attack_audio()
-					attack_flash_remaining = 0.16
-					attack_anim_left = 0.30
-					if players.has(player_id):
-						var attacker_data: Dictionary = players[player_id]
-						var attack_origin := Vector2(float(attacker_data.get("x", 0.0)), float(attacker_data.get("y", 0.0)))
-						var combat_class_name: String = str(profile.get("combat_class", "Guerreiro"))
-						basic_attack_direction = (hit_pos - attack_origin).normalized()
-						if basic_attack_direction.length_squared() < 0.01:
-							basic_attack_direction = Vector2.RIGHT
-						basic_impacts.append({"pos":hit_pos + Vector2(0, -25), "class":combat_class_name, "elapsed":0.0, "duration":0.38})
-						if basic_impacts.size() > 24:
-							basic_impacts.pop_front()
-						if combat_class_name == "Mago" or combat_class_name == "Arqueiro":
-							basic_projectiles.append({"from":attack_origin + Vector2(0, -28), "to":hit_pos + Vector2(0, -26), "class":combat_class_name, "elapsed":0.0, "duration":0.26})
-							if basic_projectiles.size() > 18:
-								basic_projectiles.pop_front()
-			"healing_effect":
-				var heal_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(heal_at, "+%d HP" % int(payload.get("amount", 0)), Color("8dffac"), 1.3)
-			"guardian_phase":
-				guardian_banner = str(payload.get("text", "O GUARDIAO MUDOU DE FASE!"))
-				guardian_banner_time = 6.0
-				var phase_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(phase_pos + Vector2(0, -55), "FASE %d!" % int(payload.get("phase", 2)), Color("ff9d60"), 2.0)
-			"guardian_pulse_warning":
-				guardian_pulse_warning = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "radius": float(payload.get("radius", 92.0)), "duration": float(payload.get("duration", 1.65)), "remaining": float(payload.get("duration", 1.65))}
-				_add_combat_effect(Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0))) + Vector2(0, -58), "PULSO! SAI DA AREA!", Color("ff8c72"), 1.2)
-			"guardian_pulse_resolved":
-				guardian_pulse_warning.clear()
-				var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.3)
-				for hit in payload.get("hits", []):
-					var struck_at := Vector2(float(hit.get("target_x", 0.0)), float(hit.get("target_y", 0.0)))
-					_add_combat_effect(struck_at, "HIT -%d" % int(hit.get("damage", 0)), Color("e8a4ff"), 1.3)
-					actor_hurt["p:" + str(hit.get("target_id", ""))] = 0.34
-			"guardian_special":
-				var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.5)
-				var struck_at := Vector2(float(payload.get("target_x", 0.0)), float(payload.get("target_y", 0.0)))
-				_add_combat_effect(struck_at, "HIT -%d" % int(payload.get("damage", 0)), Color("e8a4ff"), 1.3)
-				actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.34
-				monster_attack_anim["m:" + str(payload.get("attacker_id", ""))] = MONSTER_ATTACK_DURATION
-			"monster_attack":
-				var monster_key := "m:" + str(payload.get("attacker_id", ""))
-				monster_attack_anim[monster_key] = MONSTER_ATTACK_DURATION
-				var damage_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				var source := Vector2(float(payload.get("attacker_x", damage_at.x)), float(payload.get("attacker_y", damage_at.y)))
-				var motion: Dictionary = actor_motion.get(monster_key, {})
-				var attack_facing := _facing_from_vector(damage_at - source, str(motion.get("facing", "down")))
-				monster_attack_facing[monster_key] = attack_facing
-				if not motion.is_empty():
-					motion["facing"] = attack_facing
-				_add_combat_effect(damage_at, "MISS" if bool(payload.get("miss", false)) else ("0" if int(payload.get("damage", 0)) == 0 else "HIT -%d" % int(payload.get("damage", 0))), Color("a8c7d4") if bool(payload.get("miss", false)) or int(payload.get("damage", 0)) == 0 else Color("ff8e86"), 1.1)
-				actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.24
-				if str(payload.get("target_id", "")) == player_id and int(payload.get("damage", 0)) > 0:
-					_play_feedback("hurt")
-			"chest_reward":
-				var reward_at := Vector2(float(payload.get("x", 1735.0)), float(payload.get("y", 1060.0)))
-				_add_combat_effect(reward_at, "+%d ouro  +%d XP  +%d pocoes" % [int(payload.get("gold", 0)), int(payload.get("xp", 0)), int(payload.get("potions", 0))], Color("ffdc83"), 1.8)
-			"combat_reward":
-				var reward_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(reward_pos, "+%d XP  +%d ouro" % [int(payload.get("xp", 0)), int(payload.get("gold", 0))], Color("a9f0ac"), 1.35)
-			"notice":
-				notice = str(payload.get("text", ""))
-				if notice.begins_with("Sino Partido purificado!"):
-					crypt_victory_first = true
-					crypt_victory_time = 8.0
-				elif notice.begins_with("Cripta purificada novamente!"):
-					crypt_victory_first = false
-					crypt_victory_time = 8.0
-				if notice.begins_with("Heroi ") and notice.ends_with(" carregado e guardado."):
-					remembered_hero = notice.trim_prefix("Heroi ").trim_suffix(" carregado e guardado.")
-					var cfg := ConfigFile.new()
-					cfg.set_value("hero", "name", remembered_hero)
-					cfg.save(HERO_CONFIG)
-					socket.send_text(JSON.stringify({"type":"list_heroes"}))
-			"smith_dialog":
-				dialog_speaker = "Ferreiro"
-				dialog_text = str(payload.get("text", ""))
-				show_dialog = true
-				smith_dialog = true
-				show_shop = false
-			"gather_result":
-				var gather_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_begin_gather_animation(str(payload.get("kind", "wood")), gather_at)
-				_play_gather_sfx(str(payload.get("kind", "wood")))
-			"item_float":
-				var item_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(item_at, str(payload.get("text", "")), Color("ffe4a5"), 1.7)
-			"craft_result":
-				var craft_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-				_add_combat_effect(craft_at, ("CRIADO: " if bool(payload.get("success", false)) else "FALHOU: ") + str(payload.get("item", "")), Color("a5ffbb") if bool(payload.get("success", false)) else Color("ff988c"), 1.7)
-				_play_crafting_sfx(bool(payload.get("success", false)))
-			"npc":
-				smith_dialog = false
-				dialog_speaker = str(payload.get("name", ""))
-				dialog_text = str(payload.get("text", ""))
-				npc_message = dialog_speaker + ": " + dialog_text
-				plaza.receive("NPC",dialog_speaker,dialog_text)
-				show_dialog = true
+		"smith_dialog":
+			dialog_speaker = "Ferreiro"
+			dialog_text = str(payload.get("text", ""))
+			show_dialog = true
+			smith_dialog = true
+			show_shop = false
+		"gather_result":
+			var gather_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_begin_gather_animation(str(payload.get("kind", "wood")), gather_at)
+			_play_gather_sfx(str(payload.get("kind", "wood")))
+		"item_float":
+			var item_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(item_at, str(payload.get("text", "")), Color("ffe4a5"), 1.7)
+		"craft_result":
+			var craft_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
+			_add_combat_effect(craft_at, ("CRIADO: " if bool(payload.get("success", false)) else "FALHOU: ") + str(payload.get("item", "")), Color("a5ffbb") if bool(payload.get("success", false)) else Color("ff988c"), 1.7)
+			_play_crafting_sfx(bool(payload.get("success", false)))
+		"npc":
+			smith_dialog = false
+			dialog_speaker = str(payload.get("name", ""))
+			dialog_text = str(payload.get("text", ""))
+			npc_message = dialog_speaker + ": " + dialog_text
+			plaza.receive("NPC",dialog_speaker,dialog_text)
+			show_dialog = true
+	return false
+
+
+# Etapa 3: logout pendente, perda de ligação e janelas que bloqueiam o jogo. false = parar o quadro.
+func _session_ready(delta: float) -> bool:
 	if logout_pending:
 		logout_wait_seconds += delta
 		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
@@ -2818,12 +2907,17 @@ func _process(delta: float) -> void:
 		if login_panel != null and not login_panel.get_parent().visible:
 			login_feedback.text = "Ligacao interrompida. A tentar recuperar sessao..."
 			_login_show()
-		return
+		return false
 	if login_panel != null and login_panel.get_parent().visible:
-		return
+		return false
 	if social.visible or plaza.visible or confirm_action.visible:
 		queue_redraw()
-		return
+		return false
+	return true
+
+
+# Etapa 4: diário (F4) e percursos de trilho/campo, que ocupam o quadro inteiro. true = parar o quadro.
+func _journal_or_trail_frame(delta: float) -> bool:
 	if field.data.is_empty() and _pressed_once(KEY_F4) and not dungeon_active and not str(profile.get("name","")).is_empty():
 		ledger.visible = not ledger.visible
 	if dungeon_active:
@@ -2831,11 +2925,16 @@ func _process(delta: float) -> void:
 	if ledger.visible:
 		_refresh_journal()
 		queue_redraw()
-		return
+		return true
 	if trail.region!="":
 		(trail if field.data.is_empty() else field).tick(self,delta)
 		queue_redraw()
-		return
+		return true
+	return false
+
+
+# Etapa 5: atalhos de painéis e menus (T, C, L, P, Q, Esc, Z, N, M, H, J).
+func _handle_panel_hotkeys() -> void:
 	if _pressed_once(KEY_T) and not name_input.visible:
 		auto_combat = not auto_combat
 		auto_target_id = ""
@@ -2887,6 +2986,10 @@ func _process(delta: float) -> void:
 	if not name_input.visible and _pressed_once(KEY_J):
 		if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			socket.send_text(JSON.stringify({"type":"use_mana_potion"}))
+
+
+# Etapa 6: teclas 1, 2, 3, K e 5 (barra de ações) e a Cripta. false = parar o quadro (sem sessão).
+func _handle_action_keys(delta: float) -> bool:
 	var attack_key_pressed := _pressed_once(KEY_1)
 	var heal_key_pressed := _pressed_once(KEY_2)
 	var leave_key_pressed := _pressed_once(KEY_3)
@@ -2894,6 +2997,20 @@ func _process(delta: float) -> void:
 		_hotbar_action(0)
 	if not name_input.visible and _pressed_once(KEY_K) and not dungeon_active and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify({"type":"dungeon_action","action":"enter"}))
+	_dungeon_input(delta, attack_key_pressed, heal_key_pressed, leave_key_pressed)
+	if login_required and not login_authorized:
+		return false
+	if not dungeon_active and not name_input.visible and heal_key_pressed:
+		_hotbar_action(1)
+	if not dungeon_active and not name_input.visible and leave_key_pressed:
+		_hotbar_action(2)
+	if not dungeon_active and not name_input.visible and _pressed_once(KEY_5):
+		_hotbar_action(4)
+	return true
+
+
+# A Cripta do Sino Partido: movimento, ataque automático e teclas de combate por casas.
+func _dungeon_input(delta: float, attack_key_pressed: bool, heal_key_pressed: bool, leave_key_pressed: bool) -> void:
 	if dungeon_active and not name_input.visible and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		dungeon_walk_timer -= delta
 		dungeon_manual_pause = maxf(0.0, dungeon_manual_pause - delta)
@@ -2942,14 +3059,10 @@ func _process(delta: float) -> void:
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"heal"}))
 		elif leave_key_pressed:
 			socket.send_text(JSON.stringify({"type":"dungeon_action","action":"leave"}))
-	if login_required and not login_authorized:
-		return
-	if not dungeon_active and not name_input.visible and heal_key_pressed:
-		_hotbar_action(1)
-	if not dungeon_active and not name_input.visible and leave_key_pressed:
-		_hotbar_action(2)
-	if not dungeon_active and not name_input.visible and _pressed_once(KEY_5):
-		_hotbar_action(4)
+
+
+# Etapa 7: envia o movimento (WASD ou clique), interações E/G/F, inventário e combate automático.
+func _send_movement_and_interactions(delta: float) -> void:
 	auto_attack_elapsed += delta
 	var manual_movement := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D)
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not dungeon_active:
@@ -3021,8 +3134,6 @@ func _process(delta: float) -> void:
 	was_f_down = f_down
 	was_g_down = g_down
 	was_space_down = space_down
-	_update_camera(delta)
-	queue_redraw()
 
 
 func _draw_city_districts() -> void:
@@ -3117,6 +3228,18 @@ func _draw() -> void:
 	shop_click_targets.clear()
 	crafting_click_targets.clear()
 	smith_dialog_click_targets.clear()
+	_draw_world_terrain()
+	_draw_world_actors()
+	_draw_world_overlays()
+	_draw_hud_layers()
+	_draw_shop_panel()
+	_draw_inventory_panel()
+	_draw_tooltip_and_bank_panel()
+	_draw_quests_dialog_and_confirm()
+
+
+# Etapa 1: chão, estradas, floresta, cidade e marcadores de percurso (coordenadas do mundo).
+func _draw_world_terrain() -> void:
 	# World coordinates and viewport are independent; the HUD remains fixed.
 	draw_set_transform(-camera_offset)
 	for tile_y in range(2):
@@ -3148,6 +3271,10 @@ func _draw() -> void:
 			draw_arc(marker, 10.0, 0.0, TAU, 24, Color("f6ce77"), 2.0)
 			draw_line(marker - Vector2(0, 5), marker + Vector2(0, 1), Color("f6ce77"), 2.0)
 			draw_circle(marker + Vector2(0, 5), 1.4, Color("f6ce77"))
+
+
+# Etapa 2: cenário e personagens ordenados pelo Y dos pés (passam por trás das copas).
+func _draw_world_actors() -> void:
 	# Draw by foot/trunk Y so characters pass behind canopies naturally.
 	var drawables: Array = []
 	for resource in profile.get("resource_nodes", []):
@@ -3204,6 +3331,10 @@ func _draw() -> void:
 				var p: Dictionary = entry["data"]
 				var pos: Vector2 = actor_motion.get("p:" + str(entry["id"]), {}).get("draw", Vector2(float(p.get("x",0)), float(p.get("y",0))))
 				_draw_character(pos, str(p.get("facing", "down")), bool(p.get("walking", false)), "Tu" if entry["id"] == player_id else "Viajante", false, p)
+
+
+# Etapa 3: placas, portões, drops, luz da noite, avisos do Guardião e efeitos de combate.
+func _draw_world_overlays() -> void:
 	_draw_region_signs()
 	field.gates(self)
 	for drop in ground_items:
@@ -3237,6 +3368,12 @@ func _draw() -> void:
 				var hint := "[F] ABRIR BAU" if remaining == 0 else "BAU: %02d:%02d" % [int(remaining / 60.0), remaining % 60]
 				draw_string(ThemeDB.fallback_font, chest_pos + Vector2(-95, -65), hint, HORIZONTAL_ALIGNMENT_CENTER, 190, 17, Color("ffe1a0"))
 	# A ground warning is drawn in world coordinates, before HUD and combat text.
+	if not guardian_dash_warning.is_empty():
+		var dash_from := Vector2(float(guardian_dash_warning.get("x", 0.0)), float(guardian_dash_warning.get("y", 0.0)))
+		var dash_to := Vector2(float(guardian_dash_warning.get("tx", 0.0)), float(guardian_dash_warning.get("ty", 0.0)))
+		var dash_fraction := 1.0 - float(guardian_dash_warning.get("remaining", 0.0)) / maxf(0.01, float(guardian_dash_warning.get("duration", 0.8)))
+		draw_line(dash_from, dash_to, Color(1.0, 0.30, 0.16, 0.30 + 0.35 * dash_fraction), 6.0)
+		draw_circle(dash_from.lerp(dash_to, dash_fraction), 7.0, Color(1.0, 0.82, 0.40, 0.9))
 	if not guardian_pulse_warning.is_empty():
 		var pulse_center := Vector2(float(guardian_pulse_warning.get("x", 0.0)), float(guardian_pulse_warning.get("y", 0.0)))
 		var pulse_radius := float(guardian_pulse_warning.get("radius", 92.0))
@@ -3260,6 +3397,10 @@ func _draw() -> void:
 		var sword_pos := Vector2(float(attacker.get("x", 0.0)), float(attacker.get("y", 0.0)))
 		var intensity: float = clampf(attack_flash_remaining / 0.16, 0.0, 1.0)
 		_draw_basic_attack_fx(sword_pos, intensity)
+
+
+# Etapa 4: HUD fixo, barra de ações e painéis de classe, atributos, talentos e profissões.
+func _draw_hud_layers() -> void:
 	draw_set_transform(Vector2.ZERO)
 	_draw_hud()
 	_draw_quest_tracker()
@@ -3280,6 +3421,10 @@ func _draw() -> void:
 		draw_rect(Rect2(185, 48, 590, 47), Color(0.12, 0.08, 0.16, 0.93))
 		draw_rect(Rect2(187, 50, 586, 43), Color(0.32, 0.18, 0.38, 0.92), false, 2.0)
 		draw_string(ThemeDB.fallback_font, Vector2(200, 79), guardian_banner, HORIZONTAL_ALIGNMENT_CENTER, 560, 17, Color("f6d3ff"))
+
+
+# Etapa 5: oficina do ferreiro (loja, forja, melhoria).
+func _draw_shop_panel() -> void:
 	if show_shop:
 		_draw_rpg_panel(Rect2(16, 62, 435, 520), "FERREIRO - " + ("FORJA" if smith_mode == "craft" else "MELHORIAS" if smith_mode == "upgrade" else "LOJA E VENDA"), "M")
 		if smith_mode == "upgrade":
@@ -3338,6 +3483,10 @@ func _draw() -> void:
 			_draw_panel_text(Vector2(32, 493), "Vendas: abre a mochila (I), clica direito no item", Color("b5d8bd"), 11)
 			_draw_panel_text(Vector2(32, 519), "e escolhe a quantidade na confirmacao.", Color("b5d8bd"), 11)
 
+
+
+# Etapa 6: mochila.
+func _draw_inventory_panel() -> void:
 	if show_inventory:
 		_draw_rpg_panel(Rect2(495, 62, 447, 455), "MOCHILA E EQUIPAMENTOS", "I")
 		var equipment: Dictionary = profile.get("equipment", {})
@@ -3434,6 +3583,10 @@ func _draw() -> void:
 		_draw_panel_text(Vector2(511, 462), set_status, Color("90caff") if set_count >= 2 else Color("b8c6ca"), 11, 420.0)
 		_draw_panel_text(Vector2(511, 478), "Mochila %d/%d  ·  Shift + clique para soltar no chão" % [inventory_page + 1, maxi(1, int(ceili(float(inventory_entries.size()) / 8.0)))], Color("f3ce80"), 12)
 		_draw_panel_text(Vector2(511, 500), "Esquerdo: usar/equipar | Direito: vender | Roda / Setas: paginas | Abas acima", Color("b5d8bd"), 12)
+
+
+# Etapa 7: dica de item e armazém.
+func _draw_tooltip_and_bank_panel() -> void:
 	if hover_item != "" and (show_inventory or show_shop):
 		if hover_gear_id != "" and show_inventory:
 			_draw_individual_gear_comparison(hover_gear_id)
@@ -3484,6 +3637,10 @@ func _draw() -> void:
 				_draw_panel_text(cell.position + Vector2(6, 23), str(entry["name"]) + " x%d" % int(entry["amount"]), Color("e5e9df"), 11, 267.0)
 				bank_click_targets.append({"rect":cell, "item":str(entry["name"]), "gear_id":str(entry["id"]), "direction":"deposit" if side == 0 else "withdraw"})
 		_draw_panel_text(Vector2(201, 482), "Pagina %d/%d | Roda / Setas cima-baixo | B: fechar" % [bank_page + 1, max_pages], Color("b5d8bd"), 11)
+
+
+# Etapa 8: diário de missões, diálogo e confirmação de venda.
+func _draw_quests_dialog_and_confirm() -> void:
 	if show_quests:
 		_draw_rpg_panel(Rect2(155, 55, 650, 465), "DIARIO DE MISSOES", "Q")
 		var missions: Array[Dictionary] = _collect_missions()
@@ -3553,6 +3710,7 @@ func _draw() -> void:
 			draw_rect(rr, Color("d5b46b"), false, 1.0)
 			_draw_panel_text(rr.position + Vector2(18, 28), str(button_data["label"]), Color("fff2cc"), 13)
 
+
 func _draw_gather_markers() -> void:
 	for resource in profile.get("resource_nodes", []):
 		var pos := Vector2(float(resource.get("x", 0)), float(resource.get("y", 0)))
@@ -3566,13 +3724,7 @@ func _draw_gather_markers() -> void:
 		draw_string(ThemeDB.fallback_font, pos + Vector2(-110, -49), label_text, HORIZONTAL_ALIGNMENT_CENTER, 220, 12, Color("f5e3aa") if kind != "herb" else Color("f0b7ff"))
 
 func _is_night() -> bool:
-	# TRONO_FORCE_NIGHT=1 serve para rever a noite nas capturas de teste.
-	if OS.get_environment("TRONO_FORCE_NIGHT") == "1":
-		return true
-	# 3 real hours of daylight followed by 30 real minutes of night.
-	# 12,600-second shared cycle; deterministic after reconnecting.
-	var cycle_seconds: int = int(Time.get_unix_time_from_system()) % 12600
-	return cycle_seconds >= 10800
+	return NightLight.is_night()
 
 func _draw_night_lighting() -> void:
 	if not _is_night():
@@ -3581,28 +3733,13 @@ func _draw_night_lighting() -> void:
 	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color(0.04, 0.09, 0.20, 0.53))
 	for house in OBSTACLES:
 		var lamp: Vector2 = Vector2(house.position) + Vector2(float(house.size.x) + 13.0, float(house.size.y) - 35.0)
-		_draw_lamp_glow(lamp, 78.0)
+		NightLight.lamp_glow(self, lamp, 78.0)
 	for street_lamp in [Vector2(470, 315), Vector2(950, 330), Vector2(1430, 340), Vector2(980, 970), Vector2(1400, 970)]:
-		_draw_lamp_glow(street_lamp, 105.0)
+		NightLight.lamp_glow(self, street_lamp, 105.0)
 	if players.has(player_id):
 		var hero: Dictionary = players[player_id]
 		var hero_pos := Vector2(float(hero.get("x", 0)), float(hero.get("y", 0)))
-		_draw_hero_light(hero_pos + Vector2(0, -30))
-
-# Luz própria do herói à noite: um halo suave de 112 px de raio à volta dele, sem lanterna desenhada.
-const HERO_LIGHT_RADIUS := 112.0
-
-func _draw_hero_light(center: Vector2) -> void:
-	var rings := 14
-	for step in range(rings, 0, -1):
-		var fraction := float(step) / float(rings)
-		draw_circle(center, HERO_LIGHT_RADIUS * fraction, Color(1.0, 0.86, 0.52, 0.045))
-
-func _draw_lamp_glow(pos: Vector2, radius: float) -> void:
-	for step in range(6, 0, -1):
-		var fraction := float(step) / 6.0
-		draw_circle(pos, radius * fraction, Color(1.0, 0.78, 0.35, 0.015))
-		draw_circle(pos, radius * fraction * 0.65, Color(1.0, 0.87, 0.55, 0.017))
+		NightLight.hero_light(self, hero_pos + Vector2(0, -30))
 
 func _draw_dialog_wrapped(origin: Vector2, content: String, max_width: float, font_size: int, line_height: float = 21.0) -> void:
 	var font := ThemeDB.fallback_font

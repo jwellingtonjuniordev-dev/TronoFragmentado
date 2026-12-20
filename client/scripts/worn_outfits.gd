@@ -37,19 +37,7 @@ const HEM_SWAY := [
 ]
 
 
-# Escala horizontal da silhueta feminina por linha (igual a PONTOS em tools/encaixes/corpos_femininos.py).
-const FEMALE_POINTS := [[0.0, 1.0], [42.0, 1.0], [50.0, 0.90], [62.0, 0.87], [70.0, 0.96], [112.0, 0.96]]
-
-static func female_scale(y: float) -> float:
-	for i in range(FEMALE_POINTS.size() - 1):
-		var a: Array = FEMALE_POINTS[i]
-		var b: Array = FEMALE_POINTS[i + 1]
-		if y >= a[0] and y <= b[0]:
-			return float(a[1]) + (float(b[1]) - float(a[1])) * (y - float(a[0])) / (float(b[0]) - float(a[0]))
-	return 1.0
-
-
-static func build(body: Texture2D, item: String, combat_class: String, female: bool = false) -> Texture2D:
+static func build(body: Texture2D, item: String, combat_class: String) -> Texture2D:
 	if not DESIGNS.has(item):
 		return null
 	var source := body.get_image()
@@ -93,8 +81,6 @@ static func build(body: Texture2D, item: String, combat_class: String, female: b
 					var pixel := origin + Vector2i(x, y)
 					var body_pixel := source.get_pixelv(pixel)
 					var u := (x + 0.5 - center - sway) * (1.45 if side else 1.0)
-					if female:
-						u /= female_scale(float(y))
 					if direction == 3:
 						u = -u
 					var width := absf(u)
