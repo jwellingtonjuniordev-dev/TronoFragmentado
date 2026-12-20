@@ -21,6 +21,9 @@ with tempfile.TemporaryDirectory() as tmp:
     main.init_db()
     plaza = bool(os.getenv('TEST_PLAZA'))
     def fixture(name):
+        extra = dict(gender='feminino') if os.getenv('TEST_FEMALE') else {}
+        return {**_fixture(name), **extra}
+    def _fixture(name):
         if plaza:
             return dict(name=name,level=5,inventory={'Pele de lobo':1})
         if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV'):

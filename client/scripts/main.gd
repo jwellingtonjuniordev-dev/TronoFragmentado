@@ -145,6 +145,10 @@ var forest_ruins: Texture2D = preload("res://assets/visual063/ruins.png")
 # Peças de cenário em pixel art (tools/arte_texto/cenario.py): folhas de 8 quadros animados.
 const SCENE_FRAMES := 8
 var scene_fountain_runes: Texture2D = preload("res://assets/visual110/fonte_runas.png")
+var scene_lantern: Texture2D = preload("res://assets/visual110/lanterna.png")
+var scene_stall: Texture2D = preload("res://assets/visual110/barraca.png")
+var scene_sign_region: Texture2D = preload("res://assets/visual110/placa_regiao.png")
+var scene_sign_district: Texture2D = preload("res://assets/visual110/placa_distrito.png")
 var scene_fountain_artisans: Texture2D = preload("res://assets/visual110/fonte_artifices.png")
 var scene_rune_obelisk: Texture2D = preload("res://assets/visual110/obelisco_runas.png")
 var forest_chest: Texture2D = preload("res://assets/visual063/forest_chest.png")
@@ -742,6 +746,8 @@ func _login_resume() -> void:
 	_login_show()
 var pending_new_hero_name: String = ""
 var class_picker: OptionButton
+var gender_picker: OptionButton
+var pending_new_hero_gender: String = ""
 var initial_list := false
 var saved_hero_picker: OptionButton
 var saved_hero_names: Array[String] = []
@@ -1043,6 +1049,18 @@ const SPRITE_H := 112
 var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
 # Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
 const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
+const ARCHER_SUIT_F := preload("res://assets/visual110/hero_archer_sino_f.png")
+# Corpos femininos (tools/encaixes/corpos_femininos.py): mesma grelha, silhueta deformada e cabelo à parte.
+const HERO_HAIR_F := preload("res://assets/visual110/hero_hair_f.png")
+const WARRIOR_SUITS_F := {
+	"Armadura do Sino Partido": preload("res://assets/visual110/hero_warrior_sino_f.png"),
+	"Armadura de ferro": preload("res://assets/visual110/hero_warrior_ferro_f.png"),
+	"Armadura de pedra": preload("res://assets/visual110/hero_warrior_pedra_f.png"),
+	"Armadura de placas reais": preload("res://assets/visual110/hero_warrior_reais_f.png"),
+	"Armadura do trono": preload("res://assets/visual110/hero_warrior_trono_f.png"),
+	"Armadura do Bastião": preload("res://assets/visual110/hero_warrior_bastiao_f.png"),
+	"Couraca da Guarda": preload("res://assets/visual110/hero_warrior_guarda_f.png"),
+}
 const WARRIOR_SUIT := preload("res://assets/visual110/hero_warrior_sino.png")
 # Traje completo pintado por armadura (tools/encaixes/trajes_guerreiro.py), como o do Sino Partido.
 const WARRIOR_SUITS := {
@@ -1056,6 +1074,7 @@ const WARRIOR_SUITS := {
 }
 const HeroRig := preload("res://scripts/hero_rig.gd")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
+var hero_unarmed_sprite_f: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed_f.png")
 var district_terrain: Array[Texture2D] = [
 	preload("res://assets/visual110/terrain_0.png"),
 	preload("res://assets/visual110/terrain_1.png"),
@@ -1154,6 +1173,8 @@ func _cancel_hero_creation() -> void:
 	name_input.clear()
 	name_input.hide()
 	class_picker.hide()
+	gender_picker.hide()
+	pending_new_hero_gender = ""
 	name_input.release_focus()
 	class_picker.release_focus()
 	notice = "Criacao de heroi cancelada."
@@ -1188,12 +1209,23 @@ func _refresh_saved_hero_picker(heroes: Array) -> void:
 			saved_hero_picker.add_item(hero_name)
 	saved_hero_picker.select(0)
 
+# Passo 1 da criação: o género. Só depois aparece a escolha da classe.
+func _on_creation_gender_selected(index: int) -> void:
+	if pending_new_hero_name == "" or index < 0 or index > 1:
+		return
+	pending_new_hero_gender = "feminino" if index == 1 else "masculino"
+	gender_picker.hide()
+	notice = "Genero: %s. Agora escolhe a classe definitiva no menu." % pending_new_hero_gender
+	class_picker.select(-1)
+	class_picker.show()
+
 func _on_creation_class_selected(index: int) -> void:
 	if pending_new_hero_name == "" or socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	var chosen_class := class_picker.get_item_text(index)
-	socket.send_text(JSON.stringify({"type":"name", "name":pending_new_hero_name, "class":chosen_class, "create_only":true}))
+	socket.send_text(JSON.stringify({"type":"name", "name":pending_new_hero_name, "class":chosen_class, "gender":pending_new_hero_gender if pending_new_hero_gender != "" else "masculino", "create_only":true}))
 	pending_new_hero_name = ""
+	pending_new_hero_gender = ""
 	name_input.hide()
 	class_picker.hide()
 	name_input.release_focus()
@@ -1362,7 +1394,7 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 	# A caixa LineEdit consome eventos de teclado; tratar ESC antes da GUI.
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible):
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible or gender_picker.visible):
 		_cancel_hero_creation()
 		get_viewport().set_input_as_handled()
 		return
@@ -2291,6 +2323,14 @@ func _ready() -> void:
 	class_picker.visible = false
 	add_child(class_picker)
 	class_picker.item_selected.connect(_on_creation_class_selected)
+	gender_picker = OptionButton.new()
+	gender_picker.position = Vector2(315, 215)
+	gender_picker.size = Vector2(320, 38)
+	gender_picker.add_item("Masculino")
+	gender_picker.add_item("Feminino")
+	gender_picker.visible = false
+	add_child(gender_picker)
+	gender_picker.item_selected.connect(_on_creation_gender_selected)
 	# Lista de herois existente, independente da criacao de um novo heroi.
 	saved_hero_picker = OptionButton.new()
 	saved_hero_picker.position = Vector2(315, 112)
@@ -2503,12 +2543,15 @@ func _process(delta: float) -> void:
 					notice = "O nome '" + candidate + "' ja existe. Escolhe outro nome."
 					name_input.show()
 					class_picker.hide()
+					gender_picker.hide()
 					name_input.grab_focus()
 				else:
 					pending_new_hero_name = candidate
-					notice = "Nome disponivel. Escolhe a classe definitiva no menu."
-					class_picker.select(-1)
-					class_picker.show()
+					notice = "Nome disponivel. Escolhe primeiro o genero do heroi, depois a classe."
+					pending_new_hero_gender = ""
+					class_picker.hide()
+					gender_picker.select(-1)
+					gender_picker.show()
 			"hero_list":
 				_refresh_saved_hero_picker(payload.get("heroes", []))
 				if initial_list and reconnect_hero.is_empty() and not name_input.visible:
@@ -2835,11 +2878,12 @@ func _process(delta: float) -> void:
 		saved_hero_picker.visible = not saved_hero_picker.visible
 		if saved_hero_picker.visible and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			socket.send_text(JSON.stringify({"type":"list_heroes"}))
-	if _pressed_once(KEY_N) and not name_input.visible and not class_picker.visible:
+	if _pressed_once(KEY_N) and not name_input.visible and not class_picker.visible and not gender_picker.visible:
 		saved_hero_picker.hide()
 		name_input.clear()
 		name_input.show()
 		class_picker.hide()
+		gender_picker.hide()
 		pending_new_hero_name = ""
 		name_input.grab_focus()
 	if _pressed_once(KEY_M) and not name_input.visible:
@@ -3001,8 +3045,8 @@ func _draw_city_districts() -> void:
 	for sign_data in signs:
 		var p: Vector2 = sign_data["p"]
 		var tint: Color = sign_data["color"]
-		draw_rect(Rect2(p + Vector2(-86, -20), Vector2(172, 37)), Color("19272c", 0.86))
-		draw_rect(Rect2(p + Vector2(-86, -20), Vector2(172, 3)), tint)
+		draw_texture(scene_sign_district, p + Vector2(-94, -35))
+		draw_rect(Rect2(p + Vector2(-86, -20), Vector2(172, 2)), tint, true)
 		draw_string(font, p + Vector2(-80, -2), str(sign_data["title"]), HORIZONTAL_ALIGNMENT_LEFT, 165, 12, tint)
 		draw_string(font, p + Vector2(-80, 12), str(sign_data["subtitle"]), HORIZONTAL_ALIGNMENT_LEFT, 165, 10, Color("e5e1d4"))
 	# Carved entrance arches, market flags, paving accents and banners.
@@ -3024,15 +3068,15 @@ func _draw_city_districts() -> void:
 	_draw_scene_sprite(scene_fountain_runes, Vector2(1403, 563), 10.0)
 	# Street lanterns with day/night-aware warm light.
 	for lantern in [Vector2(330, 375), Vector2(735, 355), Vector2(1260, 350), Vector2(1600, 705), Vector2(350, 1020), Vector2(740, 1030)]:
-		draw_line(lantern, lantern + Vector2(0, -42), Color("4c3d31"), 5.0)
-		draw_rect(Rect2(lantern + Vector2(-9, -55), Vector2(18, 17)), Color("4e3f32"))
-		draw_rect(Rect2(lantern + Vector2(-6, -52), Vector2(12, 11)), Color("f2cb77", 0.90))
-		draw_arc(lantern + Vector2(0, -46), 16.0, 0.0, TAU, 20, Color("f5c96f", 0.17), 2.0)
+		draw_ellipse_shadow(lantern, 9.0)
+		_draw_scene_sprite(scene_lantern, lantern + Vector2(-17, -73), 8.0, int(lantern.x + lantern.y) % SCENE_FRAMES)
+		draw_circle(lantern + Vector2(0, -56), 21.0, Color("f5c96f", 0.07))
+		draw_circle(lantern + Vector2(0, -56), 12.0, Color("f5c96f", 0.09))
 
-func _draw_scene_sprite(sheet: Texture2D, top_left: Vector2, fps: float) -> void:
+func _draw_scene_sprite(sheet: Texture2D, top_left: Vector2, fps: float, phase: int = 0) -> void:
 	# Quadro atual da folha horizontal; o canto superior esquerdo fica fixo no mundo.
 	var w := float(sheet.get_width()) / SCENE_FRAMES
-	var frame := int(animation_time * fps) % SCENE_FRAMES
+	var frame := (int(animation_time * fps) + phase) % SCENE_FRAMES
 	draw_texture_rect_region(sheet, Rect2(top_left, Vector2(w, sheet.get_height())), Rect2(frame * w, 0, w, sheet.get_height()))
 
 func _draw_expansion_decor() -> void:
@@ -3040,13 +3084,8 @@ func _draw_expansion_decor() -> void:
 	# Market stalls near the eastern square.
 	for x in [1140.0, 1390.0, 1670.0]:
 		var y := 675.0
-		draw_rect(Rect2(x, y + 19, 105, 45), Color("74533b"))
-		draw_rect(Rect2(x + 8, y + 30, 90, 12), Color("c79b60"))
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(x-7,y+19),Vector2(x+18,y-14),Vector2(x+91,y-14),Vector2(x+116,y+19)
-		]), Color("a34945"))
-		for k in range(4):
-			draw_line(Vector2(x + 18 + k*20, y-12), Vector2(x+7+k*27, y+17), Color("dfb17e"), 3.0)
+		draw_ellipse_shadow(Vector2(x + 52.0, y + 66.0), 56.0)
+		_draw_scene_sprite(scene_stall, Vector2(x - 9.0, y - 34.0), 6.0, int(x) % 3)
 	# Fonte da Vila dos Artífices, perto da Elira, em pixel art (colisão (450,970)-(510,1020)).
 	draw_ellipse_shadow(Vector2(480, 1012), 30.0)
 	_draw_scene_sprite(scene_fountain_artisans, Vector2(440, 940), 10.0)
@@ -3075,11 +3114,7 @@ func _draw_region_signs() -> void:
 	for region_sign in signs:
 		var at: Vector2 = region_sign["pos"]
 		var width := 225.0
-		draw_rect(Rect2(at + Vector2(12, 33), Vector2(8, 28)), Color("4c3427"))
-		draw_rect(Rect2(at + Vector2(width-20, 33), Vector2(8, 28)), Color("4c3427"))
-		draw_rect(Rect2(at - Vector2(3, 3), Vector2(width+6, 40)), Color("3a2921"))
-		draw_rect(Rect2(at, Vector2(width, 34)), Color("a78051"))
-		draw_rect(Rect2(at + Vector2(5, 5), Vector2(width-10, 24)), Color("634a34"))
+		draw_texture(scene_sign_region, at - Vector2(3, 3))
 		draw_string(font, at + Vector2(11, 24), str(region_sign["label"]), HORIZONTAL_ALIGNMENT_LEFT, 204, 13, Color("ffe9ba"))
 
 func _draw() -> void:
@@ -4209,10 +4244,12 @@ const WornOutfits = preload("res://scripts/worn_outfits.gd")
 var worn_armor_atlases: Dictionary = {}
 
 
-func _worn_armor_atlas(item: String, combat_class: String) -> Texture2D:
-	var key := item + "|" + combat_class if item == "Armadura de couro" else item
+func _worn_armor_atlas(item: String, combat_class: String, female: bool = false) -> Texture2D:
+	var key := item + "|" + combat_class if item == "Armadura de couro" or item.begins_with("Colete") or item.begins_with("Manto") or item.begins_with("Veste") else item
+	if female:
+		key += "|f"
 	if not worn_armor_atlases.has(key):
-		worn_armor_atlases[key] = WornOutfits.build(hero_unarmed_sprite, item, combat_class)
+		worn_armor_atlases[key] = WornOutfits.build(hero_unarmed_sprite_f if female else hero_unarmed_sprite, item, combat_class, female)
 	return worn_armor_atlases[key]
 
 
@@ -4221,6 +4258,7 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var direction := _sprite_direction(facing)
 	var progress := 1.0 - clampf(attack_left / 0.42, 0.0, 1.0)
 	var combat_class := str(appearance.get("combat_class", "Guerreiro"))
+	var female: bool = str(appearance.get("gender", "masculino")) == "feminino"
 	var swing := sin(progress * PI) if attack_left > 0.0 else 0.0
 	var frame: int = WALK_CYCLE[int(walk_clock * ACTOR_ANIM_SPEED) % 4] if moving else 0
 	if attack_left > 0.0 and combat_class == "Guerreiro":
@@ -4240,7 +4278,7 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var plate: bool = WARRIOR_SUITS.has(str(equipment.get("armor", "")))
 	# The full ranger suit has the belt, quiver strap and bow baked into each pose.
 	if bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
-		draw_texture_rect_region(ARCHER_SUIT,target,source)
+		draw_texture_rect_region(ARCHER_SUIT_F if female else ARCHER_SUIT,target,source)
 		return
 	if plate:
 		# A armadura de placas é mais larga: encaixe próprio + o mesmo movimento da mão em cada quadro.
@@ -4248,6 +4286,10 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		var step_off: Vector2 = HeroRig.MAO_ESQ[direction][frame] - HeroRig.MAO_ESQ[direction][0]
 		weapon_hand = [Vector2(31,60),Vector2(65,60),Vector2(37,60),Vector2(59,60)][direction] + step
 		offhand = [Vector2(65,61),Vector2(31,61),Vector2(36,60),Vector2(60,60)][direction] + step_off
+	if female:
+		# A silhueta feminina é mais estreita: as mãos acompanham a deformação do corpo.
+		weapon_hand.x = 48.0 + (weapon_hand.x - 48.0) * WornOutfits.female_scale(weapon_hand.y)
+		offhand.x = 48.0 + (offhand.x - 48.0) * WornOutfits.female_scale(offhand.y)
 	match combat_class:
 		"Arqueiro": weapon_hand += Vector2(0, -2.0 * swing)
 		"Mago": weapon_hand += Vector2(0, -6.0 * swing)
@@ -4279,11 +4321,14 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction != 1) or (not quiver and direction in [1,2,3]):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
-	draw_texture_rect_region(WARRIOR_SUITS[str(equipment.get("armor"))] if plate else hero_unarmed_sprite, target, source)
+	var body_sheet: Texture2D = hero_unarmed_sprite_f if female else hero_unarmed_sprite
+	if plate:
+		body_sheet = (WARRIOR_SUITS_F if female else WARRIOR_SUITS)[str(equipment.get("armor"))]
+	draw_texture_rect_region(body_sheet, target, source)
 	var armor_name: Variant = equipment.get("armor")
 	var worn: Texture2D
 	if not plate and armor_name is String and armor_name != "":
-		worn = _worn_armor_atlas(armor_name, combat_class)
+		worn = _worn_armor_atlas(armor_name, combat_class, female)
 	if worn != null:
 		draw_texture_rect_region(worn, target, source)
 		var equipped_armor: Dictionary = gear.get("armor", {})
@@ -4296,6 +4341,9 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 			if sheen.a > 0.0:
 				sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
 				draw_texture_rect_region(worn, target, source, sheen)
+	# Cabelo comprido por cima da roupa; o capuz do Arqueiro cobre-o.
+	if female and not (combat_class == "Arqueiro" and str(armor_name).begins_with("Colete")):
+		draw_texture_rect_region(HERO_HAIR_F, target, source)
 	if direction != 1 or staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction == 1) or (not quiver and direction == 0):

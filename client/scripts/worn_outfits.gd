@@ -37,7 +37,19 @@ const HEM_SWAY := [
 ]
 
 
-static func build(body: Texture2D, item: String, combat_class: String) -> Texture2D:
+# Escala horizontal da silhueta feminina por linha (igual a PONTOS em tools/encaixes/corpos_femininos.py).
+const FEMALE_POINTS := [[0.0, 1.0], [42.0, 1.0], [50.0, 0.90], [62.0, 0.87], [70.0, 0.96], [112.0, 0.96]]
+
+static func female_scale(y: float) -> float:
+	for i in range(FEMALE_POINTS.size() - 1):
+		var a: Array = FEMALE_POINTS[i]
+		var b: Array = FEMALE_POINTS[i + 1]
+		if y >= a[0] and y <= b[0]:
+			return float(a[1]) + (float(b[1]) - float(a[1])) * (y - float(a[0])) / (float(b[0]) - float(a[0]))
+	return 1.0
+
+
+static func build(body: Texture2D, item: String, combat_class: String, female: bool = false) -> Texture2D:
 	if not DESIGNS.has(item):
 		return null
 	var source := body.get_image()
@@ -60,10 +72,18 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 	var robe := cut in ["robe", "cloak", "fur_cloak"]
 	var mantle := cut in ["cloak", "fur_cloak", "hood", "royal"]
 	var hem_y := 92 if robe else (76 if mantle else 71)
+	var hooded: bool = item.begins_with("Colete") and combat_class == "Arqueiro"
+	var caped: bool = combat_class == "Mago" and robe and item != "Manto do Sino Partido"
 	for direction in range(4):
 		var side := direction >= 2
 		var back := direction == 1
 		var front := direction == 0
+		if hooded:
+			for frame in range(4):
+				_paint_hood(outfit, source, Vector2i(frame, direction) * cell, direction, material, trim, detail)
+		if caped:
+			for frame in range(4):
+				_paint_mantle(outfit, Vector2i(frame, direction) * cell, direction, material, trim, detail)
 		var center: float = [48.0, 48.0, 46.0, 50.0][direction]
 		for frame in range(4):
 			var origin := Vector2i(frame, direction) * cell
@@ -73,6 +93,8 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 					var pixel := origin + Vector2i(x, y)
 					var body_pixel := source.get_pixelv(pixel)
 					var u := (x + 0.5 - center - sway) * (1.45 if side else 1.0)
+					if female:
+						u /= female_scale(float(y))
 					if direction == 3:
 						u = -u
 					var width := absf(u)
@@ -138,6 +160,82 @@ static func build(body: Texture2D, item: String, combat_class: String) -> Textur
 						tone = detail
 					outfit.set_pixelv(pixel, tone)
 	return ImageTexture.create_from_image(outfit)
+
+
+# Capuz pintado por código sobre a cabeça da base desarmada (frente, costas e perfis).
+# Cúpula com luz de cima à esquerda, contorno escuro, debrum dourado na abertura do rosto e gola.
+static func _paint_hood(outfit: Image, source: Image, origin: Vector2i, direction: int, material: Color, trim: Color, detail: Color) -> void:
+	var facing := 0.0   # -1 olha para a esquerda, +1 para a direita, 0 de frente
+	if direction == 2: facing = -1.0
+	elif direction == 3: facing = 1.0
+	var dome_rx := 20.0 if direction < 2 else 19.5
+	var dome_c := Vector2(48.5 - facing * 0.5, 22.0)
+	var dome_ry := 18.0
+	var open_c := Vector2(48.5 + facing * 8.0, 27.5)
+	var open_rx := 10.0 if direction == 0 else 7.5
+	var open_ry := 11.0
+	for y in range(3, 47):
+		for x in range(26, 72):
+			var dx := (x + 0.5 - dome_c.x) / dome_rx
+			var dy := (y + 0.5 - dome_c.y) / dome_ry
+			var r := dx * dx + dy * dy
+			var in_dome := r <= 1.0 and y <= 39
+			# Gola/lenço sobre os ombros.
+			var sx := absf(x + 0.5 - 48.5)
+			var scarf := y >= 37 and y <= 43 and sx <= 12.5 - (y - 37) * 0.35 and not (direction == 0 and y <= 39 and sx < 4.0)
+			# Ponta do capuz caída nas costas.
+			var tail := direction >= 1 and y >= 30 and y <= 46 and sx <= 15.0 - (y - 30) * 0.55 and (direction == 1 or (x + 0.5 - 48.5) * facing < 0.0)
+			if not (in_dome or scarf or tail):
+				continue
+			if in_dome and direction != 1:
+				var ox := (x + 0.5 - open_c.x) / open_rx
+				var oy := (y + 0.5 - open_c.y) / open_ry
+				var o := ox * ox + oy * oy
+				if o < 1.0 and (direction >= 2 or y > 11):
+					continue
+				if o < 1.28 and (direction >= 2 or y > 11):
+					outfit.set_pixel(origin.x + x, origin.y + y, trim.darkened(0.10 + 0.10 * clampf(dx + dy, -1.0, 1.0)))
+					continue
+			var light := clampf(0.5 - (dx * 0.55 + dy * 0.75) * 0.5, 0.0, 1.0)
+			var tone := material.darkened(0.42 - 0.40 * light)
+			if scarf and not in_dome:
+				tone = material.lightened(0.10 * light).darkened(0.18 - 0.2 * light)
+				if y == 43 or y == 37:
+					tone = trim.darkened(0.30)
+			elif tail and not in_dome:
+				tone = material.darkened(0.30 - 0.25 * light)
+			if in_dome and r > 0.86:
+				tone = material.darkened(0.62)                     # contorno
+			elif in_dome and (x + y * 2) % 9 == 0 and r > 0.25:
+				tone = tone.darkened(0.14)                         # pregas do tecido
+			elif in_dome and r > 0.70 and r <= 0.80 and dy < -0.1:
+				tone = tone.lightened(0.16)                        # brilho do topo
+			outfit.set_pixel(origin.x + x, origin.y + y, tone)
+
+
+# Gola larga de mago com debrum e jóia, pintada por cima dos ombros da base desarmada.
+static func _paint_mantle(outfit: Image, origin: Vector2i, direction: int, material: Color, trim: Color, detail: Color) -> void:
+	var side := direction >= 2
+	for y in range(36, 51):
+		var half := 14.0 - (y - 36) * 0.18 if not side else 10.0 - (y - 36) * 0.12
+		var drop := (y - 36)
+		for x in range(30, 68):
+			var dx := x + 0.5 - 48.5
+			if absf(dx) > half or (direction == 0 and y <= 41 and absf(dx) < 3.5):
+				continue
+			var edge := y >= 49 or absf(absf(dx) - half) < 1.0
+			var light := clampf(0.5 - dx / (half * 2.0) * 0.8 - drop * 0.012, 0.0, 1.0)
+			var tone := material.darkened(0.38 - 0.34 * light)
+			if edge:
+				tone = trim.darkened(0.10 + 0.25 * (1.0 - light))
+			elif y == 36 or y == 37:
+				tone = material.darkened(0.55)
+			elif (x + y * 3) % 8 == 0:
+				tone = tone.darkened(0.12)
+			outfit.set_pixel(origin.x + x, origin.y + y, tone)
+	if direction == 0:
+		for pt in [Vector2i(48, 44), Vector2i(47, 45), Vector2i(48, 45), Vector2i(49, 45), Vector2i(48, 46)]:
+			outfit.set_pixel(origin.x + pt.x, origin.y + pt.y, detail.lightened(0.15) if pt != Vector2i(48, 45) else detail.darkened(0.15))
 
 
 static func _emblem_pixel(emblem: String, u: float, y: int, back: bool, side: bool) -> bool:

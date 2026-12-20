@@ -832,6 +832,34 @@ class Game(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p['mana'], p['max_mana'])
         await c.close()
 
+    async def connect_with(self, name, **extra):
+        c = Client()
+        c.task = asyncio.create_task(game.socket(c))
+        self.addAsyncCleanup(c.close)
+        await asyncio.wait_for(c.ready.wait(), 2)
+        await c.send('auth_login', username='testuser', password='teste-local-123')
+        await c.send('name', name=name, **{'class': 'Mago'}, **extra)
+        return c
+
+    async def test_gender_chosen_at_creation_and_persisted(self):
+        c = await self.connect_with('Elara', gender='feminino')
+        self.assertEqual(c.hero['gender'], 'feminino')
+        self.assertEqual(game.public_player(c.hero)['gender'], 'feminino')
+        self.assertIn('gender', game.SAVE_FIELDS)
+        await c.close()
+        again = await self.connect_with('Elara', gender='masculino')   # tentar mudar depois não tem efeito
+        self.assertEqual(again.hero['gender'], 'feminino')
+        await again.close()
+        self.assertEqual(game.load_character('Elara')['gender'], 'feminino')
+
+    async def test_gender_defaults_and_validation(self):
+        for name, extra, expected in (('Brenno', {}, 'masculino'), ('Cesar', {'gender': 'xyz'}, 'masculino'),
+                                      ('Dora', {'gender': 'FEMININO'}, 'feminino')):
+            with self.subTest(name=name):
+                c = await self.connect_with(name, **extra)
+                self.assertEqual(c.hero['gender'], expected)
+                await c.close()
+
     async def test_old_hero_gets_new_quest_defaults(self):
         c = await self.connect('Aldor')
         for key in ('sentinel_quest', 'sentinel_kills', 'storm_quest'):

@@ -79,6 +79,9 @@ func run():
 			if name.begins_with("Armadura") or name.begins_with("Coura") or name.begins_with("Colete") or name.begins_with("Veste") or name.begins_with("Manto"):
 				g.loadouts.append({"title": name, "combat_class": classes.get(name.split(" ")[0], "Guerreiro"),
 					"equipment": {"weapon": null, "offhand": null, "armor": name}})
+	if OS.get_environment("GENDER") == "feminino":
+		for look in g.loadouts:
+			look["gender"] = "feminino"
 	g.gallery_mode = true
 	g.queue_redraw()
 	for i in 6:
@@ -86,7 +89,7 @@ func run():
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	var dir := OS.get_environment("REVIEW_DIR")
-	var file := "armaduras.png" if g.armor_mode else "encaixes.png"
+	var file := ("armaduras" if g.armor_mode else "encaixes") + ("_f" if OS.get_environment("GENDER") == "feminino" else "") + ".png"
 	var out := (dir + "/" + file) if dir != "" else "user://" + file
 	img.save_png(out)
 	print("Galeria gravada em ", out)

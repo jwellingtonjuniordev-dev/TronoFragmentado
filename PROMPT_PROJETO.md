@@ -10,7 +10,7 @@ Após cada ação que modifique o projeto ou o diagnóstico, inclusive teste ou 
 
 ## Referência de trabalho em 20/12/2026
 
-A branch [integracao/mvp-1.1.0.8.12](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.12) está publicada no GitHub com HEAD c500537, confirmado por git ls-remote em 20/12/2026. O clone de publicação é C:\Projects\TronoFragmentado_publicar_8_12. A cópia de trabalho C:\Projects\TronoFragmentado não tem .git: compare-a ficheiro a ficheiro com esse clone, ignorando CRLF. A base anterior publicada é [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
+A branch [integracao/mvp-1.1.0.8.12](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.12) está publicada no GitHub com HEAD 9d00187, confirmado por git ls-remote em 20/12/2026. O clone de publicação é C:\Projects\TronoFragmentado_publicar_8_12. A cópia de trabalho C:\Projects\TronoFragmentado não tem .git: compare-a ficheiro a ficheiro com esse clone, ignorando CRLF. A base anterior publicada é [1.1.0.8.9](https://github.com/jwellingtonjuniordev-dev/TronoFragmentado/tree/integracao/mvp-1.1.0.8.9), HEAD 7fb9111. Obtenha confirmação expressa antes de publicar. Preserve main, branches anteriores e bancos dos jogadores.
 
 Consulte docs/MVP_1_1_0_8_12.md e LEIA_LOGIN.txt. O ZIP cumulativo vai sobre uma cópia da 1.1.0.8.9 publicada, da 1.1.0.8.10 ou da 1.1.0.8.11. Inicie TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. Crie uma cópia da conta antiga uma vez e volte por CONTINUAR em recuperados-1.1.0.8.12. Enter sem utilizador abre ensaio-1.1.0.8.12.
 
@@ -175,7 +175,41 @@ Entregas (código encontrado → alteração):
 
 Testes em 20/12/2026: 69 testes da raiz passam, exceto test_health (sem servidor na porta 8000). Novos: test_skill_cooldowns_and_mana_limits, test_extra_skills_each_class, test_extra_skill_needs_weapon_mana_and_known_slot, test_mana_regenerates. verificar_cliente 209 recursos, saída 0. Cenário padrão e TEST_PLAZA saem com 0. Três perfis sem tracebacks. Revisão visual: GALLERY=armaduras tests/equip_gallery.gd (trajes do Guerreiro e vestes novas) e tests/hotbar_capture.gd (nova, barra e caixa de missões com dados de exemplo). Não foi testado em jogo real: teclas 3 e 5 com janela, efeitos visuais das novas habilidades (reaproveitam os efeitos de classe), loja com as novas páginas.
 
-Pendentes por ordem: 4 arte de cenário (placas, lanternas, barracas, grama, piso; tools/arte_texto/cenario.py); 6 género e trajes completos por armadura e classe (maior bloco; a arte em texto saiu pior que as pintadas, dizê-lo se acontecer de novo); rever no jogo a loja filtrada, a caixa de missões e as duas missões novas (Planalto da Tempestade em (1840,860)). Não publicar sem nova autorização.
+Publicado com autorização em 20/12/2026: commit 9d00187 na branch integracao/mvp-1.1.0.8.12 (missões novas, loja ampliada, trajes do Guerreiro, habilidades, ícones), remoto confirmado por git ls-remote. Daí em diante só local.
+
+## Capuz e gola pintados por código · 20/12/2026 (local, não publicado)
+
+Pedido do usuário: vestimentas e itens feitos por código; pode pintar corpos novos sem armas. Código encontrado: hero_archer.png e hero_mage.png são uma só peça ligada (uma componente conexa por quadro) com arco, aljava e cajado no corpo, as mãos em posição de segurar a arma e outro rosto e cabelo. Não dá para tirar a arma por máscara, e o encaixe das armas (hero_rig.gd, medido na base desarmada) deixaria de bater. Por isso os corpos novos usam a base desarmada e a pintura é feita em GDScript, em client/scripts/worn_outfits.gd:
+- `_paint_hood`: todo Colete de Arqueiro ganha um capuz pintado sobre a cabeça (cúpula com luz de cima à esquerda, contorno escuro, pregas, brilho no topo, debrum dourado na abertura do rosto, gola, ponta caída nas costas, perfis com abertura virada para a frente).
+- `_paint_mantle`: as vestes e mantos do Mago (menos o do Sino, que já tinha o seu) ganham uma gola larga com debrum e jóia.
+Revisão visual com GALLERY=armaduras tests/equip_gallery.gd. Resultado honesto: lê-se como arqueiro encapuzado e como mago de gola, mas a pintura por código é mais simples e mais arredondada do que o traje pintado do Sino Partido. Para igualar é preciso arte nova desenhada à mão, sem armas e com as mãos ao lado do corpo. Não foram pintados ombreiras de metal, braçadeiras nem mangas largas. Passam verificar_cliente (209 recursos) e o cenário padrão das 3 classes (saída 0). Não corridos: testes Python (o servidor não mudou), três perfis.
+
+## Arte de cenário: placas, lanternas, barracas, relva e calçada · 20/12/2026 (local, não publicado)
+
+Código encontrado: as placas (quatro de bairro e cinco de região), as seis lanternas e as três barracas do mercado eram retângulos, linhas e polígonos em main.gd. A relva e a calçada eram quatro folhas 960×640 (terrain_0..3.png, 64 cores) com quadrados de tom a olho nu e tijolos planos.
+
+Entregas, todas por código, sem alterar posições nem colisões:
+- tools/arte_texto/cenario2.py, pixel art píxel a píxel: lanterna.png (8 quadros, chama a tremer, poste e base de ferro), barraca.png (8 quadros, toldo listrado a ondular, banca de tábuas, maçãs, pão, jarro e bandeira), placa_regiao.png (tábuas, pregos, dois postes, painel escuro para o texto) e placa_distrito.png (placa suspensa por correntes). main.gd: `_draw_scene_sprite` ganhou o argumento `phase` (as lanternas e barracas não piscam todas juntas); `_draw_city_districts`, `_draw_expansion_decor`, `_draw_region_signs` usam os sprites. O texto das placas continua a ser escrito pelo jogo no mesmo sítio. As bolhas de luz noturna das lanternas mantêm-se, agora como discos suaves.
+- tools/arte_texto/terreno.py: refaz as quatro folhas do terreno. Relva em manchas orgânicas, tufos com realce, flores e trevos, margem sombreada junto à calçada. Calçada com luz em cima e sombra em baixo de cada pedra, desgaste, lascas e musgo nas juntas. O traçado das estradas é o original, medido pelas folhas. Originais guardados em tools/arte_texto/originais_terreno (não publicar; o script parte deles e é repetível).
+- Revisão visual com SPOT=x,y tests/world_capture.gd em 1100,520 e 250,300. A captura sai escura (tinta de noite); o aspeto de dia não foi visto.
+
+Testes: verificar_cliente 213 recursos, saída 0; cenário padrão e TEST_FIELD saem com 0. Os testes Python não foram corridos (o servidor não mudou). Não foi feita captura do mercado de dia nem uma volta no jogo.
+
+## Personagens femininos · 20/12/2026 (local, não publicado)
+
+Pedido do usuário: ao criar o personagem escolher o género e depois a classe; desenhar os femininos a partir dos masculinos, adaptando os itens de todas as classes.
+
+Servidor (server/main.py): `GENDERS`; campo `gender` ('masculino' ou 'feminino') escolhido só na criação, a partir de msg.gender sem diferenciar maiúsculas; valor em falta ou inválido, incluindo clientes antigos, fica masculino; está em SAVE_FIELDS, no modelo de herói novo, no status e em `public_player` (os outros jogadores veem o género). Heróis antigos entram como masculinos. O género não muda depois de criado: um nome já existente ignora o gender enviado. Testes novos em tests/test_game.py: test_gender_chosen_at_creation_and_persisted, test_gender_defaults_and_validation.
+
+Cliente (main.gd): criação em dois passos, nome → menu de género (gender_picker, Masculino/Feminino) → menu de classe, ESC cancela em qualquer passo; a mensagem "name" leva gender. Desenho: `appearance.gender == "feminino"` escolhe o corpo, o traje e a camada de cabelo; as mãos das armas acompanham a silhueta (`WornOutfits.female_scale`).
+
+Arte por código, sem arte desenhada à mão (tools/encaixes/corpos_femininos.py, Pillow): para a base desarmada, os 7 trajes de placas do Guerreiro e o traje do Sino do Arqueiro grava <nome>_f.png, a mesma grelha 4×4 de 96×112, com deformação horizontal linha a linha (ombros e cintura mais estreitos, quadril marcado). hero_hair_f.png é uma camada de cabelo comprido na cor do cabelo da base (madeixas à frente, manto de cabelo atrás, madeixa de lado), desenhada por cima da roupa; o capuz do Arqueiro cobre-a. worn_outfits.gd: vestes e armaduras desenhadas por código estreitam-se pela mesma função (`build(..., female)`); capuz e gola não mudam. Os ícones e as armas são os mesmos.
+
+Limites honestos: a cabeça e o rosto são os do masculino (só o cabelo e a silhueta mudam; sem pestanas, boca ou lábios); o cabelo tem uma só cor e um só estilo; coletes de couro e mantos de cada classe usam a mesma silhueta feminina. NPCs não mudaram. Revisão visual pela galeria: GENDER=feminino tests/equip_gallery.gd (encaixes_f.png) e GENDER=feminino GALLERY=armaduras (armaduras_f.png). Não foi vista a janela de criação do jogo, nem o desenho de uma heroína ao lado de um herói no jogo real.
+
+Testes de 20/12/2026: 71 testes da raiz passam, exceto test_health (sem servidor na porta 8000). verificar_cliente 223 recursos, saída 0. Cenário padrão, TEST_PLAZA, TEST_FEMALE (novo: heróis de teste femininos em tests/play.py) e TEST_FEMALE com TEST_FIELD saem com 0, sem erro de script. Os três perfis não foram corridos nesta mudança.
+
+Nada disto está publicado depois do commit 9d00187: faltam os lotes de capuz e gola, arte de cenário e personagens femininos; publicar exige autorização expressa. Antes disso, rever no jogo: criação de personagem, loja, teclas 3 e 5, capuz e gola, cenário de dia, heroínas das três classes em câmara normal.
 
 ## Histórico 1.1.0.8.11 · Mapas de expedição
 
