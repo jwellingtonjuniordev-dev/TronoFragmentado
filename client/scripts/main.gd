@@ -3845,10 +3845,13 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 		var fallback: String = {"weapon": "Espada de ferro", "offhand": "Escudo de madeira",
 			"armor": "Armadura de couro"}[slot]
 		texture = official_item_icons[fallback]
-	var bounds := Rect2(-8, -35, 44, 44)
+	# Icones de inventario sao quadrados e incluem margem/ornamentos.
+	# Reduzir a projecao no personagem evita que a espada cubra o escudo
+	# ou que o icone da armadura esconda o corpo.
+	var bounds := Rect2(-5, -27, 30, 30)
 	match slot:
-		"offhand": bounds = Rect2(-19, -20, 38, 38)
-		"armor": bounds = Rect2(-25, -24, 50, 50)
+		"offhand": bounds = Rect2(-13, -15, 26, 26)
+		"armor": bounds = Rect2(-18, -17, 36, 36)
 	draw_set_transform(anchor + canvas_offset, angle, item_scale)
 	var entry: Dictionary = gear.get(slot, {})
 	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""
