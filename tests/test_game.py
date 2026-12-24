@@ -800,6 +800,52 @@ class Game(unittest.IsolatedAsyncioTestCase):
                     self.assertIn('slow', mobs['0']['effects'])
             await c.close()
 
+    async def test_healing_combat_uses_healing_effect(self):
+        """Curas e mana de combate saem como healing_effect (numero), nunca como item_float."""
+        c = await self.connect('Guerreiro')
+        p = c.hero
+        p.update(mana=p['max_mana'], hp=p['max_hp'] - 40)
+        p['equipment']['weapon'] = 'Espada de ferro'
+        await c.send('extra_skill', slot=5)                     # Brado de Guerra
+        heals = [m for m in c.events if m['type'] == 'healing_effect']
+        self.assertEqual(len(heals), 1)
+        self.assertGreater(heals[0]['amount'], 0)
+        self.assertNotIn('kind', heals[0])
+        # Vida cheia: nada a curar, nenhuma mensagem.
+        p.update(hp=p['max_hp'], mana=p['max_mana'])
+        p['skill_ready_at'] = {}
+        c.events.clear()
+        await c.send('extra_skill', slot=5)
+        self.assertFalse([m for m in c.events if m['type'] == 'healing_effect'])
+        # Vigor: roubo de vida ao usar a habilidade de classe.
+        p.update(hp=p['max_hp'] - 40, mana=p['max_mana'])
+        p['skill_tree'] = {'Guerreiro': ['technique']}
+        mob = game.new_monster(0, 'guardiao', 590, 395)
+        mob.update(x=p['x'] + 20, y=p['y'])
+        c.events.clear()
+        with patch.dict(game.monsters, {'0': mob}, clear=True):
+            await c.send('class_skill')
+        heals = [m for m in c.events if m['type'] == 'healing_effect']
+        self.assertTrue(heals and heals[0]['amount'] > 0)
+        self.assertFalse([m for m in c.events if m['type'] == 'item_float' and '+' in m.get('text', '') and 'HP' in m.get('text', '')])
+        await c.close()
+
+    async def test_mage_attunement_emits_mana_effect(self):
+        c = await self.connect('Mago')
+        p = c.hero
+        p.update(mana=p['max_mana'] - 50)
+        p['equipment']['weapon'] = 'Cajado do Aprendiz'
+        p['skill_tree'] = {'Mago': ['technique']}
+        mob = game.new_monster(0, 'lobo', 590, 395)
+        mob.update(x=p['x'] + 40, y=p['y'], hp=900, max_hp=900)
+        with patch.dict(game.monsters, {'0': mob}, clear=True):
+            await c.send('class_skill')
+        gains = [m for m in c.events if m['type'] == 'healing_effect' and m.get('kind') == 'mana']
+        self.assertEqual(len(gains), 1)
+        self.assertGreater(gains[0]['amount'], 0)
+        self.assertFalse([m for m in c.events if m['type'] == 'item_float' and 'MP' in m.get('text', '')])
+        await c.close()
+
     async def test_extra_skill_needs_weapon_mana_and_known_slot(self):
         c = await self.connect('Aldor')
         p = c.hero

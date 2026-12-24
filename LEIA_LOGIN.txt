@@ -3,7 +3,7 @@ Versão de ensaio 1.1.0.8.12 — use TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT
 Crónicas do Trono Fragmentado • correção de login para 1.1.0.8.9
 
 1. Feche jogo e servidor. Extraia o ZIP sobre a pasta da versão 1.1.0.8.9, ao lado de client e server. Substitua os arquivos de código. Não apague pastas anteriores.
-2. Execute TESTAR_MVP_1_1_0_8_9.bat ou ESCOLHER_GODOT.bat. A seleção do Godot vem antes da busca de conta.
+2. Execute TESTAR_MVP_1_1_0_8_12.bat ou ESCOLHER_GODOT.bat. A seleção do Godot vem antes da busca de conta.
 3. No console, digite apenas o nome de usuário da conta antiga. Use o nome do login, não o do personagem. Nunca digite a senha no console. Enter sem nome abre o ensaio atual.
 4. Confira a pasta, a data e o número de personagens. Selecione o número da origem desejada. CRIAR COPIA prepara uma cópia independente. CONTINUAR abre a base indicada. Em aberturas futuras procure a mesma conta e escolha CONTINUAR na cópia com o seu progresso. Repetir CRIAR COPIA cria outra cópia do banco antigo.
 5. Entre no jogo com a senha original, sem marcar criação de conta. A lista de personagens deve aparecer. Z abre a lista novamente.

@@ -1,18 +1,18 @@
 # Testes 1.1.0.8.11
 
-[Mapas e atlas](MVP_1_1_0_8_11.md). Execute TEST_MAPS=1 python tests/play.py e TEST_BOARD=1 python tests/play.py com servidor descartável.
+[Mapas e atlas](../_arquivo/docs/MVP_1_1_0_8_11.md). Execute TEST_MAPS=1 python tests/play.py e TEST_BOARD=1 python tests/play.py com servidor descartável.
 
 # Testes 1.1.0.8.10
 
-Consulte [o roteiro social](MVP_1_1_0_8_10.md). TEST_PLAZA=1 verifica o painel F9. TEST_DUO=1 verifica também as mensagens da dupla na Cripta. Use python tests/play.py em cada modo com Godot no PATH.
+Consulte [o roteiro social](../_arquivo/docs/MVP_1_1_0_8_10.md). TEST_PLAZA=1 verifica o painel F9. TEST_DUO=1 verifica também as mensagens da dupla na Cripta. Use python tests/play.py em cada modo com Godot no PATH.
 
 # Testes 1.1.0.8.9
 
-Use TEST_PLAZA=1 python tests/play.py e confira o [roteiro da praça](MVP_1_1_0_8_9.md). As verificações anteriores continuam válidas.
+Use TEST_PLAZA=1 python tests/play.py e confira o [roteiro da praça](../_arquivo/docs/MVP_1_1_0_8_9.md). As verificações anteriores continuam válidas.
 
-Use a suíte abaixo com banco temporário e servidor local. Execute também TEST_RECONNECT=1 python tests/play.py para interromper a conexão entre a gravação da primeira sala e a resposta do servidor. Confira a [referência de progressão](MVP_1_1_0_8_8.md).
+Use a suíte abaixo com banco temporário e servidor local. Execute também TEST_RECONNECT=1 python tests/play.py para interromper a conexão entre a gravação da primeira sala e a resposta do servidor. Confira a [referência de progressão](../_arquivo/docs/MVP_1_1_0_8_8.md).
 
-Consulte [a suíte atual](MVP_1_1_0_8_7.md#validação).
+Consulte [a suíte atual](../_arquivo/docs/MVP_1_1_0_8_7.md#validação).
 
 ## Roteiro manual de Ecos da Cripta
 

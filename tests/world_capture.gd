@@ -44,6 +44,14 @@ func run():
 		# SPOT=x,y: um só quadro com o canto superior esquerdo nesse ponto do mundo.
 		var xy := spot.split(",")
 		g.camera_offset = Vector2(float(xy[0]), float(xy[1]))
+		if OS.get_environment("DMG") != "":
+			# DMG=1: números de dano de exemplo à volta do herói (fase da animação em DMG_T segundos).
+			var t := float(OS.get_environment("DMG_T")) if OS.get_environment("DMG_T") != "" else 0.12
+			var base: Vector2 = Vector2(float(hero_at.split(",")[0]), float(hero_at.split(",")[1])) if hero_at != "" else Vector2(float(xy[0]) + 480, float(xy[1]) + 320)
+			var samples := [["dmg", "137", Vector2(-120, 0)], ["crit", "842", Vector2(0, 0)], ["hurt", "56", Vector2(120, 0)], ["heal", "+40", Vector2(-120, 90)], ["miss", "Miss", Vector2(0, 90)], ["dmg", "9", Vector2(120, 90)]]
+			for item in samples:
+				g._add_damage_number(base + item[2], item[1], item[0])
+				g.combat_effects[g.combat_effects.size() - 1]["time"] = float(g.combat_effects[g.combat_effects.size() - 1]["duration"]) - t
 		g.queue_redraw()
 		for i in 4:
 			await process_frame

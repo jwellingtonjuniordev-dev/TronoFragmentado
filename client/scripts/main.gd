@@ -1,15 +1,9 @@
 extends Node2D
 
+const Missions := preload("res://scripts/missions.gd")
+
 # MVP 0.2 - procedural scenery and simple animated characters; no external assets.
 # MVP 0.6.0 - texturas pixel art de autoria propria; coordenadas de colisao intactas.
-var visual_terrain: Texture2D = preload("res://assets/visual060/terrain.png")
-var visual_tree: Texture2D = preload("res://assets/visual060/tree.png")
-var visual_houses: Array[Texture2D] = [
-	preload("res://assets/visual060/house0.png"),
-	preload("res://assets/visual060/house1.png"),
-	preload("res://assets/visual060/house2.png"),
-	preload("res://assets/visual060/house3.png")
-]
 var visual_icons := {
 	"Espada de ferro": preload("res://assets/visual060/sword.png"),
 	"Escudo de madeira": preload("res://assets/visual060/shield.png"),
@@ -194,9 +188,6 @@ const BLACKSMITH = Vector2(550, 310)
 const BANK_KEEPER: Vector2 = Vector2(665, 310)
 const BANK_RANGE: float = 85.0
 # The collision centers must match TREE_TRUNKS in server/main.py.
-const TREE_BASES = [Vector2(45,103), Vector2(315,148), Vector2(550,88), Vector2(885,128), Vector2(45,493), Vector2(350,548), Vector2(610,538), Vector2(925,503), Vector2(1020, 100), Vector2(1330, 110), Vector2(1720, 100), Vector2(1850, 450), Vector2(1040, 520), Vector2(1370, 565), Vector2(1710, 575), Vector2(40, 790), Vector2(340, 810), Vector2(580, 795), Vector2(905, 815), Vector2(45, 1190), Vector2(350, 1190), Vector2(620, 1210), Vector2(940, 1180), Vector2(1030, 810), Vector2(1370, 830), Vector2(1710, 820), Vector2(1850, 1190), Vector2(1070,760), Vector2(1225,860), Vector2(1435,830), Vector2(1580,835), Vector2(1790,840), Vector2(1850,810), Vector2(1100,930), Vector2(1280,910), Vector2(1480,920), Vector2(1640,895), Vector2(1810,950), Vector2(1080,1100), Vector2(1230,1160), Vector2(1410,1110), Vector2(1600,1150), Vector2(1800,1150)]
-const ROCKS = [Vector3(290,368,19), Vector3(650,382,22), Vector3(540,480,16), Vector3(78,375,18), Vector3(1090, 355, 20), Vector3(1680, 380, 21), Vector3(1180, 1040, 20), Vector3(1580, 1040, 23)]
-const BUSHES = [Vector3(300,255,13), Vector3(680,365,14), Vector3(565,510,12), Vector3(1320, 300, 13), Vector3(1740, 480, 14), Vector3(380, 1000, 14)]
 const BARRELS = [Vector3(295,220,12), Vector3(680,255,12), Vector3(1240, 265, 12), Vector3(1580, 280, 12), Vector3(315, 930, 12)]
 const FENCES = [Rect2(70,382,82,10), Rect2(690,405,65,10), Rect2(1150, 388, 90, 10), Rect2(1510, 392, 85, 10), Rect2(90, 1015, 90, 10)]
 var socket := WebSocketPeer.new()
@@ -212,6 +203,7 @@ const CRYPT_COLUMNS := 12
 const CRYPT_ROWS := 7
 const CRYPT_CELL_SIZE := 42.0
 const CRYPT_ORIGIN := Vector2(228, 151)
+const CRYPT_BLOCKS := [Vector2i(4, 1), Vector2i(4, 5), Vector2i(7, 1), Vector2i(7, 5)]  # igual a CRYPT_BLOCKS do servidor
 const CRYPT_HERO_START := Vector2i(1, 3)
 const CRYPT_ENEMY_START := Vector2i(10, 3)
 var dungeon_pos := CRYPT_HERO_START
@@ -383,13 +375,82 @@ func _draw_gather_animations() -> void:
 const COMBAT_TEXT_SPEED := 0.55  # fração do tempo antigo: textos mais rápidos
 func _add_combat_effect(world_pos: Vector2, message: String, tint: Color, duration: float = 0.9) -> void:
 	duration = maxf(0.5, duration * COMBAT_TEXT_SPEED)
-	combat_effects.append({"pos":world_pos, "label":message, "color":tint, "time":duration, "duration":duration})
+	combat_effects.append({"pos":world_pos, "label":message, "color":tint, "time":duration, "duration":duration, "style":"text", "jitter":0.0})
 	if combat_effects.size() > 40:
 		combat_effects.pop_front()
+
+# Números de dano ao estilo Ragnarok: só o número, grande, com contorno preto grosso.
+# style: "dmg" (branco, dano que causas), "crit" (amarelo grande com explosão),
+# "hurt" (vermelho, dano que recebes), "heal" (verde), "miss".
+func _add_damage_number(world_pos: Vector2, message: String, style: String) -> void:
+	var duration := 1.15 if style == "crit" else 0.85
+	combat_effects.append({"pos":world_pos, "label":message, "color":Color.WHITE, "time":duration, "duration":duration, "style":style, "jitter":randf_range(-9.0, 9.0)})
+	if combat_effects.size() > 40:
+		combat_effects.pop_front()
+
+# Dano recebido por um herói: vermelho se és tu, branco se é outro jogador; 0 vira "Miss".
+func _add_incoming_damage(world_pos: Vector2, damage: int, target_id: String) -> void:
+	if damage <= 0:
+		_add_damage_number(world_pos, "Miss", "miss")
+		return
+	_add_damage_number(world_pos, str(damage), "hurt" if target_id == player_id else "dmg")
+
+func _draw_damage_number(effect: Dictionary) -> void:
+	var font := ThemeDB.fallback_font
+	var style: String = str(effect["style"])
+	var elapsed: float = float(effect["duration"]) - float(effect["time"])
+	var progress: float = clampf(elapsed / float(effect["duration"]), 0.0, 1.0)
+	var label: String = str(effect["label"])
+	var base_size := 26 if style == "crit" else (12 if style == "miss" else 18)
+	var pop := maxf(0.0, 1.0 - elapsed / 0.14)  # entra grande e assenta
+	var font_size := int(round(float(base_size) * (1.0 + (0.5 if style == "crit" else 0.3) * pop)))
+	var fill := Color.WHITE
+	var edge := Color(0.0, 0.0, 0.0)
+	var edge_width := 4
+	match style:
+		"crit":
+			fill = Color("ffe94d")
+			edge = Color("5a1a00")
+			edge_width = 5
+		"hurt":
+			fill = Color("ff5648")
+			edge = Color("1a0000")
+		"heal":
+			fill = Color("7dff95")
+			edge = Color("032a0e")
+		"mana":
+			fill = Color("7fd0ff")
+			edge = Color("03203a")
+		"miss":
+			fill = Color("e4edf2")
+			edge_width = 4
+	var alpha := clampf((1.0 - progress) / 0.3, 0.0, 1.0)
+	# Sobe com abrandamento e deriva para o lado, em arco; o crítico sobe menos e treme.
+	var rise := (18.0 if style == "crit" else 30.0) * (1.0 - pow(1.0 - progress, 2.0))
+	var drift := float(effect["jitter"]) + (0.0 if style == "crit" else 16.0 * progress)
+	var origin: Vector2 = effect["pos"]
+	var shake := Vector2(sin(elapsed * 90.0) * 2.0 * pop, 0.0) if style == "crit" else Vector2.ZERO
+	var center := origin + Vector2(drift, -46.0 - rise) + shake
+	if style == "crit":
+		var burst := minf(elapsed / 0.3, 1.0)
+		var burst_fade := 1.0 - burst
+		if burst_fade > 0.0:
+			for i in range(12):
+				var angle := TAU * float(i) / 12.0
+				var dir := Vector2(cos(angle), sin(angle))
+				draw_line(center + Vector2(0, -12) + dir * (14.0 + 30.0 * burst), center + Vector2(0, -12) + dir * (24.0 + 46.0 * burst), Color(1.0, 0.85, 0.2, burst_fade), 3.0)
+	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var text_origin := center - Vector2(text_size.x / 2.0, 0.0)
+	draw_string(font, text_origin + Vector2(2, 3), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.45 * alpha))
+	draw_string_outline(font, text_origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, edge_width, Color(edge, alpha))
+	draw_string(font, text_origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(fill, alpha))
 
 func _draw_combat_effects() -> void:
 	var font := ThemeDB.fallback_font
 	for effect in combat_effects:
+		if str(effect.get("style", "text")) != "text":
+			_draw_damage_number(effect)
+			continue
 		var remaining: float = float(effect["time"])
 		var duration: float = float(effect["duration"])
 		var progress: float = clampf(1.0 - remaining / duration, 0.0, 1.0)
@@ -398,26 +459,10 @@ func _draw_combat_effects() -> void:
 		var tint: Color = effect["color"]
 		tint.a = clampf(remaining / 0.15, 0.0, 1.0)
 		var pos := origin + Vector2(0.0, -48.0 - 42.0 * (1.0 - pow(1.0 - progress, 2.0)))
-		# Sem caixa de fundo: só um contorno fino para ler sobre qualquer terreno.
 		var width := maxf(64.0, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 16.0)
-		# Godot centra dentro de [x, x + width]; deslocar o inicio para a esquerda.
 		var text_origin := pos - Vector2(width / 2.0, 0.0)
 		draw_string_outline(font, text_origin, label, HORIZONTAL_ALIGNMENT_CENTER, width, 19, 2, Color(0.04, 0.05, 0.07, tint.a * 0.9))
 		draw_string(font, text_origin, label, HORIZONTAL_ALIGNMENT_CENTER, width, 19, tint)
-		if label.begins_with("-"):
-			var impact := origin + Vector2(0.0, -22.0)
-			var lifetime := minf(progress * duration / 0.42, 1.0)
-			var fade := 1.0 - lifetime
-			if fade > 0.0:
-				var radius := 8.0 + 22.0 * lifetime
-				draw_circle(impact, 13.0 * fade, Color(1.0, 0.94, 0.63, 0.36 * fade))
-				draw_arc(impact, radius, 0.0, TAU, 32, Color(1.0, 0.71, 0.32, 0.95 * fade), 3.0)
-				for i in range(8):
-					var angle := TAU * float(i) / 8.0
-					var direction := Vector2(cos(angle), sin(angle))
-					var particle := impact + direction * (12.0 + 24.0 * lifetime)
-					var particle_color := Color(1.0, 0.84, 0.40, fade)
-					draw_line(particle - direction * 6.0 * fade, particle, particle_color, 2.5)
 
 # MVP 0.9.3: efeitos visuais distintos, sem alterar o dano autoritativo.
 var class_cast_fx: Array = []
@@ -537,10 +582,7 @@ func _refresh_actor_motion(delta: float) -> void:
 var was_e_down := false
 var was_f_down := false
 var was_g_down := false
-var was_c_down := false
-var was_v_down := false
 # Nodes and availability are supplied by the authoritative Python server.
-const GATHER_CHANCES := {"wood":100, "ore":70, "herb":20}
 const GATHER_LABELS := {"wood":"Madeira", "ore":"Minerio de ferro", "herb":"Erva rara"}
 var smith_recipe_page := 0
 var sell_page := 0
@@ -751,7 +793,6 @@ var gender_picker: OptionButton
 var pending_new_hero_gender: String = ""
 var initial_list := false
 var saved_hero_picker: OptionButton
-var saved_hero_names: Array[String] = []
 const HERO_CONFIG := "user://hero_profile.cfg"
 var remembered_hero: String = ""
 var show_shop := false
@@ -803,7 +844,6 @@ func _basic_attack_stop_range() -> float:
 		"Arqueiro": return 142.0
 		_: return 57.0
 const AUTO_ATTACK_INTERVAL := 0.60
-const AUTO_REPATH_INTERVAL := 0.70
 var auto_combat := false
 # Destino escolhido pelo jogador tem prioridade sobre a perseguicao automatica.
 var manual_click_route := false
@@ -1047,7 +1087,6 @@ func _nav_direction(delta: float) -> Vector2:
 # Sprite atlases: four directions (down, up, left, right) x four animation frames.
 const SPRITE_W := 96
 const SPRITE_H := 112
-var hero_sprite: Texture2D = preload("res://assets/sprites/hero.png")
 # Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
 const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
 # Heroína: Spritesheet Aventureira (tools/encaixes/heroina_aventureira.py), 8 quadros de marcha.
@@ -1086,31 +1125,15 @@ var character_animation_atlases: Dictionary = {
 	"velkran": {"move": preload("res://assets/characters/velkran/move.png"), "attack": preload("res://assets/characters/velkran/attack.png")},
 }
 
-var city_npc_sprites: Dictionary = {
-	"cartographer": preload("res://assets/visual110/npc_cartographer.png"),
-	"merchant": preload("res://assets/visual110/npc_merchant.png"),
-	"sentinel": preload("res://assets/visual110/npc_sentinel.png")
-}
 var tessa_sprite: Texture2D = preload("res://assets/visual110/npc_tessa_atlas.png")
-var wolf_sprite: Texture2D = preload("res://assets/sprites/wolf.png")
-var raider_sprite: Texture2D = preload("res://assets/sprites/raider.png")
-var visual_npc_tessa_atlas: Texture2D = preload("res://assets/visual110/npc_tessa_atlas.png")
-var visual_npc_ferreiro_detail: Texture2D = preload("res://assets/visual110/npc_ferreiro_detail.png")
-var visual_wolf_detail: Texture2D = preload("res://assets/visual110/wolf_detail.png")
-var visual_wolf_walk: Texture2D = preload("res://assets/visual110/wolf_walk.png")
 var visual_wolf_real: Texture2D = preload("res://assets/visual110/wolf_anim_real.png")
 var visual_raider_fighter_real: Texture2D = preload("res://assets/visual110/raider_fighter_real.png")
 var visual_raider_hooded_real: Texture2D = preload("res://assets/visual110/raider_hooded_real.png")
 var visual_raider_shaman_real: Texture2D = preload("res://assets/visual110/raider_shaman_real.png")
 var visual_decor_reference: Texture2D = preload("res://assets/visual110/decor_reference_strip.png")
 var visual_items_reference: Texture2D = preload("res://assets/visual110/items_reference_strip.png")
-var visual_raider_walk: Texture2D = preload("res://assets/visual110/raider_walk.png")
-var visual_boss_bell_walk: Texture2D = preload("res://assets/visual110/boss_bell_walk.png")
 var visual_boss_storm_walk: Texture2D = preload("res://assets/visual110/boss_storm_walk.png")
 
-var visual_raider_detail: Texture2D = preload("res://assets/visual110/raider_detail.png")
-var visual_boss_bell_detail: Texture2D = preload("res://assets/visual110/boss_bell_detail.png")
-var visual_boss_storm_detail: Texture2D = preload("res://assets/visual110/boss_storm_detail.png")
 var visual_house_cottage: Texture2D = preload("res://assets/visual110/house_cottage.png")
 var visual_house_workshop: Texture2D = preload("res://assets/visual110/house_workshop.png")
 var visual_house_guild: Texture2D = preload("res://assets/visual110/house_guild.png")
@@ -1979,17 +2002,6 @@ func _item_description(item: String) -> String:
 
 
 # Apenas dados de apresentacao; o servidor continua a ser autoritativo.
-const EQUIPMENT_CLASS_REQUIREMENTS := {
-	"Arco do Sino Partido": "Arqueiro",
-	"Aljava do Sino Partido": "Arqueiro",
-	"Colete do Sino Partido": "Arqueiro",
-	"Cajado do Sino Partido": "Mago",
-	"Orbe do Sino Partido": "Mago",
-	"Manto do Sino Partido": "Mago",
-	"Lamina do Sino Partido": "Guerreiro",
-	"Escudo do Sino Partido": "Guerreiro",
-	"Armadura do Sino Partido": "Guerreiro",
-}
 const EQUIPMENT_LEVEL_REQUIREMENTS := {"Lamina da Aurora de Valedouro": 40, "Arco da Bruma Antiga": 40, "Cajado do Firmamento": 40, "Armadura do Bastião": 60, "Colete da Sombra Verde": 60, "Manto das Estrelas": 60, "Arco do Aprendiz": 1, "Colete do Explorador": 1, "Cajado do Aprendiz": 1, "Veste do Aprendiz": 1, "Espada da Guarda de Valedouro": 20, "Arco do Vigia Runico": 20, "Cajado do Eco Runico": 20, "Couraca da Guarda": 20, "Colete do Batedor": 20, "Manto do Eco": 20}
 const EQUIPMENT_REQUIRED_CLASS := {"Lamina da Aurora de Valedouro": "Guerreiro", "Arco da Bruma Antiga": "Arqueiro", "Cajado do Firmamento": "Mago", "Armadura do Bastião": "Guerreiro", "Colete da Sombra Verde": "Arqueiro", "Manto das Estrelas": "Mago", "Arco do Aprendiz": "Arqueiro", "Colete do Explorador": "Arqueiro", "Cajado do Aprendiz": "Mago", "Veste do Aprendiz": "Mago", "Espada da Guarda de Valedouro": "Guerreiro", "Arco do Vigia Runico": "Arqueiro", "Cajado do Eco Runico": "Mago", "Couraca da Guarda": "Guerreiro", "Colete do Batedor": "Arqueiro", "Manto do Eco": "Mago"}
 const EQUIPMENT_COMPARE := {
@@ -2741,7 +2753,6 @@ func _handle_server_message(payload) -> bool:
 			var skill_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
 			var is_class_skill: bool = bool(payload.get("class_skill", false))
 			var fx_color: Color = Color("ffd36a") if str(payload.get("class_name", "")) == "Guerreiro" else Color("b88aff") if str(payload.get("class_name", "")) == "Mago" else Color("8cf1b4")
-			_add_combat_effect(skill_pos + Vector2(0, -20), str(payload.get("label", "GOLPE ARCANO")) + "!", fx_color if is_class_skill else Color("c59aff"))
 			if is_class_skill or str(payload.get("class_name", "")) in ["Mago", "Arqueiro"]:
 				class_cast_fx.append({"pos":skill_pos, "source":Vector2(float(payload.get("source_x", 0.0)), float(payload.get("source_y", 0.0))), "class":str(payload.get("class_name", "")), "elapsed":0.0, "duration":0.65})
 				if class_cast_fx.size() > 24:
@@ -2759,7 +2770,7 @@ func _handle_server_message(payload) -> bool:
 				attack_anim_left = 0.42
 		"combat_hit":
 			var hit_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(hit_pos, ("CRITICO -%d!" if bool(payload.get("critical", false)) else "HIT -%d") % int(payload.get("damage", 0)), Color("ff6f56") if bool(payload.get("critical", false)) else Color("ffdf9b"), 1.5 if bool(payload.get("critical", false)) else 1.0)
+			_add_damage_number(hit_pos, str(int(payload.get("damage", 0))), "crit" if bool(payload.get("critical", false)) else "dmg")
 			actor_hurt["m:" + str(payload.get("target_id", ""))] = 0.24
 			if str(payload.get("attacker_id", "")) == player_id:
 				var ranged_skill: bool = bool(payload.get("skill", false)) and str(profile.get("combat_class", "")) in ["Mago", "Arqueiro"]
@@ -2784,7 +2795,8 @@ func _handle_server_message(payload) -> bool:
 							basic_projectiles.pop_front()
 		"healing_effect":
 			var heal_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(heal_at, "+%d HP" % int(payload.get("amount", 0)), Color("8dffac"), 1.3)
+			if int(payload.get("amount", 0)) > 0:
+				_add_damage_number(heal_at, "+%d" % int(payload.get("amount", 0)), "mana" if str(payload.get("kind", "")) == "mana" else "heal")
 		"guardian_phase":
 			guardian_banner = str(payload.get("text", "O GUARDIAO MUDOU DE FASE!"))
 			guardian_banner_time = 6.0
@@ -2798,16 +2810,14 @@ func _handle_server_message(payload) -> bool:
 		"guardian_pulse_resolved":
 			guardian_pulse_warning.clear()
 			var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.3)
 			for hit in payload.get("hits", []):
 				var struck_at := Vector2(float(hit.get("target_x", 0.0)), float(hit.get("target_y", 0.0)))
-				_add_combat_effect(struck_at, "HIT -%d" % int(hit.get("damage", 0)), Color("e8a4ff"), 1.3)
+				_add_incoming_damage(struck_at, int(hit.get("damage", 0)), str(hit.get("target_id", "")))
 				actor_hurt["p:" + str(hit.get("target_id", ""))] = 0.34
 		"guardian_special":
 			var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(pulse_at, "PULSO DAS RUINAS!", Color("e1a6ff"), 1.5)
 			var struck_at := Vector2(float(payload.get("target_x", 0.0)), float(payload.get("target_y", 0.0)))
-			_add_combat_effect(struck_at, "HIT -%d" % int(payload.get("damage", 0)), Color("e8a4ff"), 1.3)
+			_add_incoming_damage(struck_at, int(payload.get("damage", 0)), str(payload.get("target_id", "")))
 			actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.34
 			monster_attack_anim["m:" + str(payload.get("attacker_id", ""))] = MONSTER_ATTACK_DURATION
 		"monster_attack":
@@ -2820,16 +2830,12 @@ func _handle_server_message(payload) -> bool:
 			monster_attack_facing[monster_key] = attack_facing
 			if not motion.is_empty():
 				motion["facing"] = attack_facing
-			_add_combat_effect(damage_at, "MISS" if bool(payload.get("miss", false)) else ("0" if int(payload.get("damage", 0)) == 0 else "HIT -%d" % int(payload.get("damage", 0))), Color("a8c7d4") if bool(payload.get("miss", false)) or int(payload.get("damage", 0)) == 0 else Color("ff8e86"), 1.1)
+			_add_incoming_damage(damage_at, 0 if bool(payload.get("miss", false)) else int(payload.get("damage", 0)), str(payload.get("target_id", "")))
 			actor_hurt["p:" + str(payload.get("target_id", ""))] = 0.24
 			if str(payload.get("target_id", "")) == player_id and int(payload.get("damage", 0)) > 0:
 				_play_feedback("hurt")
-		"chest_reward":
-			var reward_at := Vector2(float(payload.get("x", 1735.0)), float(payload.get("y", 1060.0)))
-			_add_combat_effect(reward_at, "+%d ouro  +%d XP  +%d pocoes" % [int(payload.get("gold", 0)), int(payload.get("xp", 0)), int(payload.get("potions", 0))], Color("ffdc83"), 1.8)
-		"combat_reward":
-			var reward_pos := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(reward_pos, "+%d XP  +%d ouro" % [int(payload.get("xp", 0)), int(payload.get("gold", 0))], Color("a9f0ac"), 1.35)
+		"chest_reward", "combat_reward", "item_float":
+			pass  # sem texto flutuante de ganhos (ouro, XP, itens): só o número de dano
 		"notice":
 			notice = str(payload.get("text", ""))
 			if notice.begins_with("Sino Partido purificado!"):
@@ -2854,9 +2860,6 @@ func _handle_server_message(payload) -> bool:
 			var gather_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
 			_begin_gather_animation(str(payload.get("kind", "wood")), gather_at)
 			_play_gather_sfx(str(payload.get("kind", "wood")))
-		"item_float":
-			var item_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
-			_add_combat_effect(item_at, str(payload.get("text", "")), Color("ffe4a5"), 1.7)
 		"craft_result":
 			var craft_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
 			_add_combat_effect(craft_at, ("CRIADO: " if bool(payload.get("success", false)) else "FALHOU: ") + str(payload.get("item", "")), Color("a5ffbb") if bool(payload.get("success", false)) else Color("ff988c"), 1.7)
@@ -3730,7 +3733,12 @@ func _draw_night_lighting() -> void:
 	if not _is_night():
 		return
 	# Soft night tint, followed by warm pools of light from lanterns.
-	draw_rect(Rect2(0, 0, WORLD_W, WORLD_H), Color(0.04, 0.09, 0.20, 0.53))
+	var night_center: Variant = null
+	if players.has(player_id):
+		var night_hero: Dictionary = players[player_id]
+		var night_motion: Dictionary = actor_motion.get("p:" + player_id, {})
+		night_center = Vector2(night_motion.get("draw", Vector2(float(night_hero.get("x", 0)), float(night_hero.get("y", 0))))) + Vector2(0, -30)
+	NightLight.night_overlay(self, Rect2(0, 0, WORLD_W, WORLD_H), night_center)
 	for house in OBSTACLES:
 		var lamp: Vector2 = Vector2(house.position) + Vector2(float(house.size.x) + 13.0, float(house.size.y) - 35.0)
 		NightLight.lamp_glow(self, lamp, 78.0)
@@ -3738,7 +3746,8 @@ func _draw_night_lighting() -> void:
 		NightLight.lamp_glow(self, street_lamp, 105.0)
 	if players.has(player_id):
 		var hero: Dictionary = players[player_id]
-		var hero_pos := Vector2(float(hero.get("x", 0)), float(hero.get("y", 0)))
+		var hero_motion: Dictionary = actor_motion.get("p:" + player_id, {})
+		var hero_pos := Vector2(hero_motion.get("draw", Vector2(float(hero.get("x", 0)), float(hero.get("y", 0)))))
 		NightLight.hero_light(self, hero_pos + Vector2(0, -30))
 
 func _draw_dialog_wrapped(origin: Vector2, content: String, max_width: float, font_size: int, line_height: float = 21.0) -> void:
@@ -3766,81 +3775,6 @@ func _draw_rpg_panel(rect: Rect2, heading: String, close_key: String) -> void:
 
 func _draw_panel_text(pos: Vector2, content: String, color: Color, size: int, width: float = -1.0) -> void:
 	draw_string(ThemeDB.fallback_font, pos, content, HORIZONTAL_ALIGNMENT_LEFT, width, size, color)
-
-func _near_road(pos: Vector2) -> bool:
-	return (pos.y > 260 and pos.y < 380) or (pos.x > 420 and pos.x < 550)
-
-func _inside_building(pos: Vector2) -> bool:
-	for rect in OBSTACLES:
-		if rect.grow(15).has_point(pos):
-			return true
-	return false
-
-func _draw_isometric_ground() -> void:
-	draw_rect(Rect2(0, 0, 960, 640), Color("354e3f"))
-	# 64 x 32 isometric diamond tiles, purely decorative: server coordinates stay unchanged.
-	for row in range(-3, 47):
-		for col in range(-3, 20):
-			var x := float(col * 64 + (row % 2) * 32)
-			var y := float(row * 16)
-			var terrain_seed := posmod(col * 19 + row * 31, 11)
-			var shade := Color("486e51") if terrain_seed < 5 else Color("4d7655")
-			if terrain_seed == 0:
-				shade = Color("557b57")
-			_diamond(Vector2(x, y), 32, 16, shade)
-			if terrain_seed == 2:
-				draw_circle(Vector2(x + 4, y + 2), 1.6, Color("d9b96c"))
-
-func _diamond(center: Vector2, rx: float, ry: float, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0,-ry), center + Vector2(rx,0), center + Vector2(0,ry), center + Vector2(-rx,0)]), color)
-	draw_polyline(PackedVector2Array([center + Vector2(0,-ry), center + Vector2(rx,0), center + Vector2(0,ry), center + Vector2(-rx,0), center + Vector2(0,-ry)]), Color(0.10,0.19,0.14,0.12), 1)
-
-func _draw_roads() -> void:
-	draw_rect(Rect2(0, 278, 960, 85), Color("95866a"))
-	draw_rect(Rect2(440, 0, 88, 640), Color("95866a"))
-	for row in range(0, 21):
-		for col in range(0, 35):
-			var p := Vector2(col * 31 + (row % 2) * 15, row * 31 + 8)
-			if _near_road(p):
-				draw_rect(Rect2(p, Vector2(24, 12)), Color("c1b18a") if (row + col) % 3 else Color("b5a580"))
-				draw_line(p + Vector2(0,12), p + Vector2(24,12), Color("746b58",0.55), 1)
-
-# MVP 0.5.8 - purely decorative terrain. No new collision bodies.
-func _draw_road_details() -> void:
-	# Subtle edge stones and worn cobblestones; avoid the centre of the roads.
-	for i in range(48):
-		var x := float((i * 71 + 19) % 955)
-		for y in [275.0, 365.0]:
-			var point := Vector2(x, y)
-			draw_line(point, point + Vector2(11, 0), Color("d4c39a", 0.58), 2.0)
-	for i in range(32):
-		var y := float((i * 67 + 23) % 630)
-		for x in [438.0, 530.0]:
-			var point := Vector2(x, y)
-			draw_line(point, point + Vector2(0, 9), Color("d4c39a", 0.48), 2.0)
-	for i in range(85):
-		var point := Vector2(float((i * 79 + 17) % 960), float((i * 131 + 31) % 540))
-		if _near_road(point):
-			draw_circle(point, 1.1, Color("6c6352", 0.34))
-
-func _draw_ground_details() -> void:
-	# Grass clusters, flowers and scattered leaves, outside houses and roads.
-	for i in range(125):
-		var point := Vector2(float((i * 173 + 29) % 950), float((i * 113 + 47) % 530))
-		if _near_road(point) or _inside_building(point):
-			continue
-		var shade := Color("315f42", 0.6) if i % 3 else Color("73966a", 0.48)
-		draw_line(point, point + Vector2(-2, -5), shade, 1.0)
-		draw_line(point, point + Vector2(2, -4), shade, 1.0)
-		if i % 7 == 0:
-			draw_circle(point + Vector2(0, -6), 2.0, Color("f1d28b") if i % 2 else Color("cfa2a7"))
-
-func _draw_foliage() -> void:
-	for i in range(46):
-		var p := Vector2(float((i*137+37)%930+15), float((i*83+43)%520+15))
-		if not _near_road(p) and not _inside_building(p):
-			draw_circle(p, 2.3, Color("e3c875") if i%2 else Color("d9a0ac"))
-			draw_line(p, p + Vector2(0,5), Color("2a603f"), 1)
 
 func _draw_tree(base: Vector2) -> void:
 	# Reference trees have true alpha; deterministic variants per world position.
@@ -4014,116 +3948,7 @@ func _draw_classes_panel() -> void:
 	draw_string(font, Vector2(284, 354), "A classe foi escolhida ao criar o personagem." , HORIZONTAL_ALIGNMENT_LEFT, 395, 12, Color("c1d2d3"))
 
 func _collect_missions() -> Array[Dictionary]:
-	var missions: Array[Dictionary] = []
-	var quest_stage: String = str(profile.get("quest", "not_started"))
-	var wolves: int = mini(3, int(profile.get("kills", 0)))
-	var first_goal: String = "Fala com Tessa para iniciar."
-	if quest_stage == "active":
-		first_goal = "Derrota lobos nas proximidades: %d/3" % wolves
-	elif quest_stage == "completed":
-		first_goal = "A vila esta segura."
-	missions.append({"title":"A protecao de Valedouro", "state":quest_stage, "goal":first_goal, "reward":"100 XP | 50 ouro | 2 pocoes", "progress":[wolves,3] if quest_stage == "active" else []})
-	var forest_stage: String = str(profile.get("forest_quest", "locked"))
-	if quest_stage == "completed":
-		var forest_goal: String = "Fala com Tessa para iniciar."
-		if forest_stage == "active":
-			forest_goal = "Explora baus diferentes: %d/2" % int(profile.get("forest_quest_chests", []).size())
-		elif forest_stage == "ready":
-			forest_goal = "Regressa a Tessa para receber a recompensa."
-		elif forest_stage == "completed":
-			forest_goal = "Exploracao concluida."
-		missions.append({"title":"Exploracao da Floresta", "state":forest_stage, "goal":forest_goal, "reward":"200 XP | 150 ouro | 3 pocoes", "progress":[mini(2, int(profile.get("forest_quest_chests", []).size())),2] if forest_stage == "active" else []})
-	if forest_stage == "completed":
-		var guardian_stage: String = str(profile.get("guardian_quest", "locked"))
-		var guardian_goal: String = "Fala com Tessa para iniciar."
-		if guardian_stage == "active":
-			guardian_goal = "Guardião da Ruína: %d/1 | Selo: %d/1" % [mini(1, int(profile.get("guardian_quest_kills", 0))), mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0)))]
-		elif guardian_stage == "ready":
-			guardian_goal = "Regressa a Tessa com o Selo."
-		elif guardian_stage == "completed":
-			guardian_goal = "O Selo foi entregue."
-		missions.append({"title":"O Selo das Ruinas", "state":guardian_stage, "goal":guardian_goal, "reward":"450 XP | 500 ouro | 5 pocoes", "progress":[mini(1, int(profile.get("inventory", {}).get("Selo das Ruinas", 0))),1] if guardian_stage == "active" else []})
-	if str(profile.get("guardian_quest", "locked")) == "completed":
-		var crypt_stage: String = str(profile.get("crypt_quest", "locked"))
-		var crypt_goal: String = "Fala com Tessa para investigar a Cripta."
-		if crypt_stage == "active":
-			crypt_goal = "Vai ao portal a sudeste das ruinas e usa E."
-		elif crypt_stage == "investigated":
-			crypt_goal = "Derrota saqueadores: %d/3" % int(profile.get("crypt_raiders", 0))
-		elif crypt_stage == "ready":
-			crypt_goal = "Regressa a Tessa para concluir."
-		elif crypt_stage == "completed":
-			crypt_goal = "Pista do Sino Partido encontrada."
-		missions.append({"title":"Ecos da Cripta do Sino Partido", "state":crypt_stage, "goal":crypt_goal, "reward":"Pista da historia do Sino Partido", "progress":[mini(3, int(profile.get("crypt_raiders", 0))),3] if crypt_stage == "investigated" else []})
-	var intro_done: bool = bool(profile.get("bank_intro_done", false))
-	missions.append({"title":"A Primeira Entrega", "state":"completed" if intro_done else "active", "goal":"Primeiro deposito no armazem realizado." if intro_done else "Guarda um item com a Guardiã do Armazem.", "reward":"75 ouro | 2 pocoes"})
-	if intro_done:
-		var reserve: Dictionary = profile.get("bank_supply_progress", {})
-		var reserve_done: bool = bool(profile.get("bank_supply_done", false))
-		var reserve_goal: String = "Deposita madeira %d/5 e rocha %d/3." % [int(reserve.get("Fragmento de madeira", 0)), int(reserve.get("Fragmento de rocha", 0))]
-		if reserve_done:
-			reserve_goal = "Reservas de Valedouro abastecidas."
-		missions.append({"title":"A Reserva de Valedouro", "state":"completed" if reserve_done else "active", "goal":reserve_goal, "reward":"180 ouro | 120 XP", "progress":[mini(5, int(reserve.get("Fragmento de madeira", 0)))+mini(3, int(reserve.get("Fragmento de rocha", 0))),8] if not reserve_done else []})
-	if bool(profile.get("dungeon_claimed", false)) and str(profile.get("crypt_quest", "")) == "completed":
-		var echo_stage: String = str(profile.get("bell_echo_quest", "locked"))
-		var echo_goal: String = "Fala com Tessa para iniciar a investigacao."
-		if echo_stage == "active":
-			echo_goal = "Entrega a Tessa metal antigo: %d/3 na mochila." % mini(3, int(profile.get("inventory", {}).get("Fragmento de metal antigo", 0)))
-		elif echo_stage == "completed":
-			echo_goal = "As runas do Sino Partido foram decifradas."
-		missions.append({"title":"O Eco do Sino Partido", "state":echo_stage, "goal":echo_goal, "reward":"180 XP | 240 ouro | 2 pocoes", "progress":[mini(3, int(profile.get("inventory", {}).get("Fragmento de metal antigo", 0))),3] if echo_stage == "active" else []})
-	if str(profile.get("bell_echo_quest", "locked")) == "completed":
-		var rune_stage: String = str(profile.get("rune_ruins_quest", "locked"))
-		var rune_goal: String = "Fala com Tessa para iniciar."
-		if rune_stage == "active":
-			rune_goal = "Examina a pedra no portal das ruinas (E)."
-		elif rune_stage == "ready":
-			rune_goal = "Regressa a Tessa com a inscricao."
-		elif rune_stage == "completed":
-			rune_goal = "Inscricao runica entregue a Tessa."
-		missions.append({"title":"As Pedras que Cantam", "state":rune_stage, "goal":rune_goal, "reward":"250 XP | 300 ouro"})
-	if str(profile.get("rune_ruins_quest", "locked")) == "completed":
-		var watch_stage: String = str(profile.get("rune_watch_quest", "locked"))
-		var watch_goal: String = "Fala com Tessa para iniciar a vigilia."
-		if watch_stage == "active":
-			watch_goal = "Derrota saqueadores: %d/5." % mini(5, int(profile.get("rune_watch_kills", 0)))
-		elif watch_stage == "ready":
-			watch_goal = "Regressa a Tessa para receber a recompensa."
-		elif watch_stage == "completed":
-			watch_goal = "A inscricao runica foi protegida."
-		missions.append({"title":"Vigilia das Runas", "state":watch_stage, "goal":watch_goal, "reward":"300 XP | 350 ouro", "progress":[mini(5, int(profile.get("rune_watch_kills", 0))),5] if watch_stage == "active" else []})
-	var marks: Dictionary = profile.get("valedouro_marks", {})
-	if str(marks.get("state", "")) == "completed":
-		var sentinel_stage: String = str(profile.get("sentinel_quest", "locked"))
-		var sentinel_goal: String = "Fala com Tessa para iniciar."
-		if sentinel_stage == "active":
-			sentinel_goal = "Derrota Sentinelas Runicas: %d/5." % mini(5, int(profile.get("sentinel_kills", 0)))
-		elif sentinel_stage == "ready":
-			sentinel_goal = "Regressa a Tessa para receber a recompensa."
-		elif sentinel_stage == "completed":
-			sentinel_goal = "As Sentinelas Runicas foram vencidas."
-		missions.append({"title":"Sentinelas Runicas", "state":sentinel_stage, "goal":sentinel_goal, "reward":"280 XP | 320 ouro", "progress":[mini(5, int(profile.get("sentinel_kills", 0))),5] if sentinel_stage == "active" else []})
-	if str(profile.get("sentinel_quest", "locked")) == "completed":
-		var storm_stage: String = str(profile.get("storm_quest", "locked"))
-		var storm_goal: String = "Fala com Tessa para iniciar."
-		if storm_stage == "active":
-			storm_goal = "Derrota o Guardiao do Sino Partido no Planalto da Tempestade."
-		elif storm_stage == "ready":
-			storm_goal = "Regressa a Tessa para receber a recompensa."
-		elif storm_stage == "completed":
-			storm_goal = "O Guardiao do Sino Partido foi derrotado."
-		missions.append({"title":"O Guardiao do Sino Partido", "state":storm_stage, "goal":storm_goal, "reward":"500 XP | 600 ouro", "progress":[]})
-	if not marks.is_empty():
-		missions.append({"title":"Marcas de Valedouro", "state":marks["state"], "goal":marks["goal"], "reward":marks["reward"]})
-	# MVP 1.0.7.6: active objectives first, ready-to-turn-in next, completed last.
-	# Stable ordering within each state retains the original story progression.
-	var ordered_missions: Array[Dictionary] = []
-	for stage_group in [["active", "investigated"], ["ready"], ["locked", "not_started"], ["completed"]]:
-		for mission_entry in missions:
-			if str(mission_entry.get("state", "")) in stage_group:
-				ordered_missions.append(mission_entry)
-	missions = ordered_missions
-	return missions
+	return Missions.collect(profile)
 
 func _draw_quest_tracker() -> void:
 	if player_id == "" or dungeon_active or show_quests or show_inventory or show_shop or show_professions or show_classes or show_skill_tree or show_dialog or show_attributes or show_bank:
@@ -4560,49 +4385,6 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 	draw_texture_rect(texture, bounds, false)
 	draw_set_transform(canvas_offset)
 
-# Draw the rare blade even for Arqueiro/Mago, whose base weapon renderer
-# normally omits swords. This is visual only and does not change class range.
-# A arma rúnica mantém identidade própria em todas as classes.
-# O efeito é estritamente visual: não altera o dano ou a distância de ataque.
-func _draw_rune_blade_overlay(pos: Vector2, bob: float) -> void:
-	var base: Vector2 = pos + Vector2(18.0, -17.0 + bob)
-	var tip: Vector2 = pos + Vector2(30.0, -51.0 + bob)
-	var phase: float = animation_time * 3.0
-	var glow: float = 0.65 + 0.25 * sin(phase)
-	draw_line(base, tip, Color(0.25, 0.8, 1.0, 0.25 + glow * 0.3), 10.0)
-	draw_line(base, tip, Color("82dfff"), 5.0)
-	draw_line(base + Vector2(-8, -6), base + Vector2(8, 0), Color("e5bb73"), 3.0)
-	draw_circle(tip, 3.5, Color("d7f9ff"))
-	draw_arc(base + Vector2(6, -19), 20.0, 0.0, TAU, 24, Color(0.3, 0.8, 1.0, 0.22 + glow * 0.2), 2.0)
-	for spark in range(3):
-		var angle: float = phase + float(spark) * TAU / 3.0
-		var at: Vector2 = base + Vector2(6, -19) + Vector2(cos(angle), sin(angle)) * 18.0
-		draw_circle(at, 1.6, Color("a8edff"))
-
-func _draw_class_weapon_overlay(pos: Vector2, bob: float, weapon: String) -> void:
-	var hand: Vector2 = pos + Vector2(19, -19+bob)
-	if weapon in ["Lamina da Aurora de Valedouro", "Arco da Bruma Antiga", "Arco do Sino Partido", "Cajado do Firmamento", "Cajado do Sino Partido"]:
-		draw_arc(hand+Vector2(6,-20), 25.0, 0.0, TAU, 24, Color("f8d48a",0.65) if weapon == "Lamina da Aurora de Valedouro" else Color("79f1c6",0.65) if weapon == "Arco da Bruma Antiga" else Color("a9a0ff",0.65), 2.5)
-	if weapon in ["Espada da Guarda de Valedouro", "Lamina da Aurora de Valedouro"]:
-		draw_line(hand, hand+Vector2(13,-36), Color("cde3ef"), 6.0)
-		draw_line(hand+Vector2(-7,-7), hand+Vector2(8,-3), Color("f0ca75"), 4.0)
-	elif weapon in ["Arco do Vigia Runico", "Arco da Bruma Antiga"]:
-		draw_arc(hand+Vector2(6,-14), 21.0, -PI/2, PI/2, 20, Color("a0dfc1"), 4.0)
-		draw_line(hand+Vector2(6,-35),hand+Vector2(6,7),Color("f1e3bb"),1.5)
-		draw_circle(hand+Vector2(26,-14),3.0,Color("78e7ff"))
-	else:
-		draw_line(hand, hand+Vector2(8,-39), Color("9473bb"), 5.0)
-		draw_circle(hand+Vector2(8,-42), 7.0, Color("78dcff"))
-		draw_arc(hand+Vector2(8,-42), 11.0, 0, TAU, 24, Color("b7edff",0.7), 2.0)
-
-func _draw_crypt_blade_overlay(pos: Vector2, bob: float) -> void:
-	var start: Vector2 = pos + Vector2(17.0, -18.0 + bob)
-	var tip: Vector2 = pos + Vector2(31.0, -49.0 + bob)
-	draw_line(start, tip, Color("78d8f5"), 6.0)
-	draw_line(start + Vector2(-8.0, -6.0), start + Vector2(8.0, 1.0), Color("e9c878"), 3.0)
-	draw_circle(tip, 3.5, Color("e0faff"))
-	draw_arc(start + Vector2(7.0, -18.0), 18.0, 0.0, TAU, 20, Color(0.35, 0.85, 1.0, 0.3), 1.5)
-
 func _guardian_title(boss: Dictionary) -> String:
 	var fallback := "Guardião do Sino Partido" if boss.get("kind") == "guardiao_tempestade" else "Guardião da Ruína"
 	return str(boss.get("display_name", fallback)).to_upper()
@@ -4694,7 +4476,7 @@ func _draw_monster(m: Dictionary) -> void:
 # MVP 1.0.3: mapa tatico exploravel, movimento por grelha e colisoes no servidor.
 func _crypt_find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var obstacles := [Vector2i(4, 1), Vector2i(4, 5), Vector2i(7, 1), Vector2i(7, 5)]
+	var obstacles := CRYPT_BLOCKS
 	if goal.x < 0 or goal.x >= CRYPT_COLUMNS or goal.y < 0 or goal.y >= CRYPT_ROWS or goal in obstacles or goal == dungeon_enemy_pos:
 		return result
 	var queue: Array[Vector2i] = [start]
@@ -4721,7 +4503,7 @@ func _crypt_find_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 # BFS: shortest reachable path to any free tile within the class attack radius.
 func _crypt_find_attack_route(start: Vector2i, enemy: Vector2i, attack_range: int) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var blocked := [Vector2i(4, 1), Vector2i(4, 3), Vector2i(7, 1), Vector2i(7, 3)]
+	var blocked := CRYPT_BLOCKS
 	var queue: Array[Vector2i] = [start]
 	var previous := {start: start}
 	var directions := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -4768,7 +4550,7 @@ func _draw_crypt_dungeon() -> void:
 	draw_string(font, Vector2(125, 124), "Sala %d/4 - %s" % [stage+1, rooms[stage]], HORIZONTAL_ALIGNMENT_LEFT, 700, 16, Color("c9e4e2"))
 	var cell_size := CRYPT_CELL_SIZE
 	var origin := CRYPT_ORIGIN
-	var blocks := [Vector2i(4,1), Vector2i(4,5), Vector2i(7,1), Vector2i(7,5)]
+	var blocks := CRYPT_BLOCKS
 	# Highlight attackable cells without changing server-side combat rules.
 	var crypt_class_name := str(profile.get("combat_class", "Guerreiro"))
 	var visible_range := 1 if crypt_class_name == "Guerreiro" else (3 if crypt_class_name == "Arqueiro" else 2)

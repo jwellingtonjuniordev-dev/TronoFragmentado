@@ -452,9 +452,6 @@ def gear_put(p, gear):
     if gear:
         p['gear_bag'].append(gear)
 
-def gear_levels(p):
-    return {slot: int(p.get('gear_equipped',{}).get(slot,{}).get('level',0)) for slot in DEFAULT_EQUIPMENT}
-
 
 def init_db():
     prepare_storage()
@@ -1084,7 +1081,8 @@ async def cast_extra_skill(pid, p, slot):
         p['rage_until'] = now + 6.0
         await broadcast({'type': 'skill_cast', 'x': p['x'], 'y': p['y'], 'source_x': p['x'], 'source_y': p['y'], 'attacker_id': pid,
                          'damage': 0, 'class_skill': True, 'class_name': cls, 'label': spec['label'], 'cooldown': spec['cd'], 'slot': slot})
-        await send(pid, {'type': 'item_float', 'x': p['x'], 'y': p['y'] - 32, 'text': f'+{healed} HP | +25% dano 6s'})
+        if healed > 0:
+            await send(pid, {'type': 'healing_effect', 'target_id': pid, 'x': p['x'], 'y': p['y'], 'amount': healed})
         await status(pid)
         return
     base = max(1, 17 + p['level'] * 3 + bonuses(p)[0])
@@ -2697,8 +2695,11 @@ async def socket(ws: WebSocket):
                 class_nodes = p.get('skill_tree', {}).get(class_name_selected, [])
                 technique_active = class_special and 'technique' in class_nodes
                 if technique_active and class_name_selected == 'Mago':
-                    p['mana'] = min(p.get('max_mana', 100), p.get('mana', 0) + 8)
-                    await send(pid, {'type':'item_float', 'x':p['x'], 'y':p['y']-32, 'text':'+8 MP (Sinton ia Arcana)'.replace('Sinton ia', 'Sintonia')})
+                    mana_before = p.get('mana', 0)
+                    p['mana'] = min(p.get('max_mana', 100), mana_before + 8)
+                    mana_gain = p['mana'] - mana_before
+                    if mana_gain > 0:
+                        await send(pid, {'type':'healing_effect', 'target_id':pid, 'x':p['x'], 'y':p['y'], 'amount':mana_gain, 'kind':'mana'})
                 for target_index, target in enumerate(targets):
                     m = target
                     target_damage = damage if target_index == 0 else max(1, round(damage * (0.75 if class_name_selected == 'Guerreiro' else 0.65)))
@@ -2714,7 +2715,7 @@ async def socket(ws: WebSocket):
                         healed = min(p['max_hp'] - p['hp'], max(1, round(target_damage * 0.10)))
                         if healed > 0:
                             p['hp'] += healed
-                            await send(pid, {'type':'item_float', 'x':p['x'], 'y':p['y']-32, 'text':f'+{healed} HP (Vigor)'})
+                            await send(pid, {'type':'healing_effect', 'target_id':pid, 'x':p['x'], 'y':p['y'], 'amount':healed})
                     if class_special and m['hp'] > target_damage:
                         # Guardiao resiste a atordoamento; nao fica preso em stun permanente.
                         if class_name_selected == 'Guerreiro' and m['kind'] != 'guardiao':
