@@ -2,6 +2,7 @@
 
 1. godot --headless --path client --script res://../tests/dump_overlays.gd   (OUT_DIR=<pasta>)
    grava as vestes pintadas por WornOutfits sobre a base masculina.
+   (só o traje do Sino do Arqueiro: python heroina_trajes.py <pasta_client> --so-arqueiro-sino)
 2. PYTHONPATH=<Pillow> python heroina_trajes.py <pasta_client> <pasta_overlays>
 
 Dois tipos de traje, sempre na grelha da heroína (8 colunas x 4 direções, células 96x112):
@@ -16,6 +17,9 @@ import sys
 import unicodedata
 from pathlib import Path
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parent))
+from camadas_arqueiro import dentro
 
 W, H, COLS = 96, 112, 8
 PES = 106.0
@@ -123,13 +127,63 @@ def limpar_cabeca_m(dst, dire, limpar_cor=True):
                 px[x, y] = (0, 0, 0, 0)
 
 
+# Abertura do capuz de perfil (rosto e cabelo do herói), por quadro, virado para a esquerda; à direita é o espelho.
+ABERTURA = {0: [(23, 16), (33, 16.5), (36, 19), (39, 22), (41.5, 25.5), (43.5, 29), (45, 33), (46, 36.5), (33, 36.5), (27, 35), (27, 28), (22, 28)],
+            1: [(20, 16), (31, 16), (34, 18), (37, 21), (40, 25), (42.5, 29), (44, 33), (45, 36.5), (32, 36.5), (26, 35), (26, 28), (20, 28)]}
+NARIZ_M = {2: [31, 29, 30, 31], 3: [64, 64, 65, 65]}
+
+
+def abertura(d, f):
+    if d == 2:
+        return ABERTURA[0 if f in (0, 3) else 1]
+    dx = 95 + (1 if f >= 2 else 0)
+    return [(dx - x, y) for x, y in ABERTURA[0]]
+
+
+def esvaziar_capuz(cel_m, d, f):
+    """Tira do perfil do herói o rosto e a franja; ficam só o capuz e o corpo."""
+    c = cel_m.copy()
+    px = c.load()
+    poli = abertura(d, f)
+    for y in range(H):
+        for x in range(W):
+            if dentro(poli, x, y):
+                px[x, y] = (0, 0, 0, 0)
+    return c
+
+
+def rosto_de_perfil(dst, her, d, f_m, c_h):
+    """Rosto e franja da heroína por trás do capuz vazio, alinhados pelo nariz e pelo queixo."""
+    hp = her.load()
+    pele = [(x, y) for y in range(37, 43) for x in range(W)
+            if hp[x, y][3] >= 128 and hp[x, y][0] > 215 and 140 < hp[x, y][1] < 225 and hp[x, y][2] > 130]
+    nariz = min(x for x, _ in pele) if d == 2 else max(x for x, _ in pele)
+    alvo = c_h + (NARIZ_M[d][f_m] - CENTRO_M[d]) * SX_CABECA
+    dx, dy = int(round(alvo - nariz)), (-4 if d == 2 else -2)
+    fundo = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    fp = fundo.load()
+    for y in range(H):
+        for x in range(W):
+            r, g, b, a = hp[x, y]
+            verde = y > 41 and abs(r - g) < 23 and g - b > 30
+            tras = (x - nariz) if d == 2 else (nariz - x)
+            if a < 128 or verde or tras > 20 or not (0 <= x + dx < W) or not (15 <= y + dy <= 43):
+                continue
+            fp[x + dx, y + dy] = (r, g, b, 255)
+    borda = [(x, y) for y in range(1, H - 1) for x in range(1, W - 1) if fp[x, y][3] and any(
+        fp[x + i, y + j][3] == 0 for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    for q in borda:         # contorno escuro como o do traje
+        fp[q] = tuple(int(v * 0.45) for v in fp[q][:3]) + (255,)
+    fundo.alpha_composite(dst)
+    dst.paste(fundo, (0, 0))
+
+
 def rosto_no_capuz(dst, her, dire, c_h):
-    """Capuz do arqueiro: dentro da abertura entra o rosto da heroína."""
-    if dire == 1:
+    """Capuz do arqueiro, de frente: dentro da abertura entra o rosto da heroína."""
+    if dire != 0:
         return
-    facing = {0: 0.0, 2: -1.0, 3: 1.0}[dire]
-    cx, cy = c_h + facing * 7.0, 31.0
-    rx, ry = (10.5 if dire == 0 else 7.5), 11.5
+    cx, cy = c_h, 31.0
+    rx, ry = 10.5, 11.5
     dp, hp = dst.load(), her.load()
     for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
         for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
@@ -149,8 +203,13 @@ def fazer_suit(masc, heroina, archer=False):
         for f in range(COLS):
             her = cel(heroina, d, f)
             c_h = centro_h(her)
-            dst = deformar(cel(masc, d, MAPA[f]), d, c_h)
-            if archer:
+            cel_m = cel(masc, d, MAPA[f])
+            if archer and d >= 2:
+                cel_m = esvaziar_capuz(cel_m, d, MAPA[f])
+            dst = deformar(cel_m, d, c_h)
+            if archer and d >= 2:
+                rosto_de_perfil(dst, her, d, MAPA[f], c_h)
+            elif archer:
                 rosto_no_capuz(dst, her, d, c_h)
             else:
                 limpar_cabeca_m(dst, d)
@@ -194,6 +253,14 @@ def fazer_overlay(overlay, heroina):
             base.alpha_composite(ov)
             out.paste(base, (f * W, d * H))
     return out
+
+
+def so_arqueiro_sino(raiz):
+    """Refaz só o traje completo do Sino do Arqueiro (não precisa dos overlays)."""
+    v = Path(raiz) / 'assets' / 'visual110'
+    arq = Image.open(v / 'hero_archer_sino.png').convert('RGBA')
+    heroina = Image.open(v / 'hero_heroina.png').convert('RGBA')
+    fazer_suit(arq, heroina, archer=True).save(v / 'heroina' / 'traje_arqueiro_sino_arco.png')
 
 
 def main(raiz, pasta_ov):
@@ -243,4 +310,7 @@ def main(raiz, pasta_ov):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    if sys.argv[2] == '--so-arqueiro-sino':
+        so_arqueiro_sino(sys.argv[1])
+    else:
+        main(sys.argv[1], sys.argv[2])

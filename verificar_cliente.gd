@@ -1,5 +1,10 @@
 extends SceneTree
 
+# Conta e carrega todos os PNG/WAV de client/assets (inclui assets/procedural, onde fica a arte
+# procedural do cenario gerada por tools/procedural, 1.a previa: chao da floresta e faixa de arbustos/rocha). Minimo exigido: 180. Esperado: 241.
+# Os 26 recursos procedurais de personagens/itens (Fases 1-4) foram arquivados em
+# _arquivo/arte_procedural_personagens/ e ja nao contam. Ver docs/ARTE_PROCEDURAL.md.
+
 func check_assets(folder: String) -> int:
 	var count := 0
 	for file in DirAccess.get_files_at(folder):
@@ -17,6 +22,8 @@ func check_assets(folder: String) -> int:
 func _initialize():
 	var count := check_assets("res://assets")
 	print("Recursos carregados: ", count)
+	var arte = load("res://scripts/procedural_art.gd")
+	print("Arte procedural: ", "ligada" if arte != null and arte.ativa() else "desligada")
 	if count < 180:
 		quit(1)
 		return

@@ -1,19 +1,43 @@
 # Captura o mapa de Valedouro inteiro (1920×1280) em 4 quadros para rever cenários.
 # Executar com janela: godot --path client --resolution 960x640 --script <este ficheiro>
 # Grava REVIEW_DIR/mundo.png.
+# CENARIO_AMOSTRA=1: injeta nós de recurso fixos (uma de cada variante de árvore, arbusto/erva e
+# rocha, na cidade e na floresta) e esconde os marcadores de recolha, para rever a arte do cenário
+# sem servidor. Ex.: SPOT=100,330 (cidade) ou SPOT=1100,600 (floresta). Sem a variável, nada muda.
 extends SceneTree
+
+class Amostra:
+	extends "res://scripts/main.gd"
+	func _draw_gather_markers() -> void:
+		pass
+
+# [tipo, x, y]; variantes calculadas com as fórmulas de _draw_tree/_draw_bush de main.gd.
+const NOS_AMOSTRA := [
+	["wood", 152, 620], ["wood", 251, 620], ["wood", 350, 620], ["wood", 853, 620],
+	["herb", 600, 600], ["herb", 651, 600], ["herb", 702, 600], ["herb", 753, 600],
+	["ore", 180, 760], ["ore", 300, 760],
+	["herb", 1480, 760], ["herb", 1531, 760], ["herb", 1582, 760], ["herb", 1633, 760],
+	["ore", 1450, 880], ["ore", 1700, 900], ["wood", 1150, 1000], ["wood", 1750, 820],
+]
 
 func _initialize():
 	run.call_deferred()
 
 func run():
-	var g = load("res://scripts/main.gd").new()
+	var amostra := OS.get_environment("CENARIO_AMOSTRA") == "1"
+	var g = Amostra.new() if amostra else load("res://scripts/main.gd").new()
 	root.add_child(g)
 	g.set_process(false)
 	for child in g.get_children():
 		if child is CanvasItem or child is CanvasLayer:
 			child.hide()
 	root.size = Vector2i(960, 640)
+	if amostra:
+		var nos := []
+		for n in NOS_AMOSTRA:
+			var raio: float = {"wood": 43.0, "ore": 21.0, "herb": 13.0}[n[0]]
+			nos.append({"kind": n[0], "x": float(n[1]), "y": float(n[2]), "radius": raio, "chance": 0})
+		g.profile["resource_nodes"] = nos
 	var hero_at := OS.get_environment("HERO")
 	if hero_at != "":
 		# HERO=x,y: põe o herói do jogador nesse ponto (para ver a luz da noite com TRONO_FORCE_NIGHT=1).

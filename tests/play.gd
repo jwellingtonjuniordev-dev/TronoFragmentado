@@ -192,8 +192,8 @@ func plaza_test():
 			game.show_inventory = true
 			game.queue_redraw()
 		4:
-			for t in game.inventory_click_targets:
-				if t.item == "Pele de lobo":
+			for t in game.hud.hits:
+				if t.kind == "item" and t.item == "Pele de lobo":
 					var event := InputEventMouseButton.new()
 					event.pressed = true
 					event.button_index = MOUSE_BUTTON_LEFT

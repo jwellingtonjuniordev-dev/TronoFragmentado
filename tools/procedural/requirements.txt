@@ -1,0 +1,3 @@
+# tools/procedural (gerar.py; arte procedural só do cenário) — versões usadas na geração de referência
+pillow==13.0.0
+numpy==2.5.5

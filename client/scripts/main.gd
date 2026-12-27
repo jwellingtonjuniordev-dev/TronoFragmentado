@@ -135,7 +135,9 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	return screen_pos + camera_offset
 
 # Forest area is rendered in world coordinates, behind all actors.
-var forest_ground: Texture2D = preload("res://assets/visual063/forest_ground.png")
+const ProceduralArt := preload("res://scripts/procedural_art.gd")
+# Arte procedural só para o cenário (TRONO_ARTE=procedural, ver docs/ARTE_PROCEDURAL.md); sem isso fica o original.
+var forest_ground: Texture2D = ProceduralArt.tex("visual063/forest_ground", preload("res://assets/visual063/forest_ground.png"))
 var forest_ruins: Texture2D = preload("res://assets/visual063/ruins.png")
 # Peças de cenário em pixel art (tools/arte_texto/cenario.py): folhas de 8 quadros animados.
 const SCENE_FRAMES := 8
@@ -807,8 +809,6 @@ var show_classes := false
 var show_skill_tree := false
 var show_dialog := false
 var hover_item := ""
-var hover_gear_id := ""
-var inventory_click_targets: Array = []
 var shop_click_targets: Array = []
 var crafting_click_targets: Array = []
 var inventory_page := 0
@@ -1087,8 +1087,6 @@ func _nav_direction(delta: float) -> Vector2:
 # Sprite atlases: four directions (down, up, left, right) x four animation frames.
 const SPRITE_W := 96
 const SPRITE_H := 112
-# Trajes completos do Sino Partido recoloridos com as cores dos ícones (tools/encaixes/recolorir_trajes.py).
-const ARCHER_SUIT := preload("res://assets/visual110/hero_archer_sino.png")
 # Heroína: Spritesheet Aventureira (tools/encaixes/heroina_aventureira.py), 8 quadros de marcha.
 const HEROINA_BODY := preload("res://assets/visual110/hero_heroina.png")
 const HeroRigF := preload("res://scripts/hero_rig_f.gd")
@@ -1107,6 +1105,8 @@ const WARRIOR_SUITS := {
 	"Couraca da Guarda": preload("res://assets/visual110/hero_warrior_guarda.png"),
 }
 const HeroRig := preload("res://scripts/hero_rig.gd")
+# Trajes pintados do Arqueiro e do Mago em camadas (tools/encaixes/trajes_arqueiro_mago.py).
+const HeroTrajes := preload("res://scripts/hero_trajes.gd")
 var hero_unarmed_sprite: Texture2D = preload("res://assets/visual110/hero_unarmed_detailed.png")
 var district_terrain: Array[Texture2D] = [
 	preload("res://assets/visual110/terrain_0.png"),
@@ -1130,7 +1130,7 @@ var visual_wolf_real: Texture2D = preload("res://assets/visual110/wolf_anim_real
 var visual_raider_fighter_real: Texture2D = preload("res://assets/visual110/raider_fighter_real.png")
 var visual_raider_hooded_real: Texture2D = preload("res://assets/visual110/raider_hooded_real.png")
 var visual_raider_shaman_real: Texture2D = preload("res://assets/visual110/raider_shaman_real.png")
-var visual_decor_reference: Texture2D = preload("res://assets/visual110/decor_reference_strip.png")
+var visual_decor_reference: Texture2D = ProceduralArt.tex("visual110/decor_reference_strip", preload("res://assets/visual110/decor_reference_strip.png"))
 var visual_items_reference: Texture2D = preload("res://assets/visual110/items_reference_strip.png")
 var visual_boss_storm_walk: Texture2D = preload("res://assets/visual110/boss_storm_walk.png")
 
@@ -1149,11 +1149,22 @@ func _pressed_once(key: Key) -> bool:
 	var down := Input.is_physical_key_pressed(key)
 	var was := bool(key_previous.get(key, false))
 	key_previous[key] = down
-	return down and not was
+	return down and not was and not _typing()
+
+# A busca da mochila está a receber o teclado.
+func _typing() -> bool:
+	return show_inventory and inventory_search_active
 
 func _send_action(kind: String, item: String = "") -> void:
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		socket.send_text(JSON.stringify({"type":kind, "item":item}))
+
+# Envio das janelas flutuantes (os testes substituem esta função para ler o pacote).
+func _send_packet(packet: Dictionary) -> void:
+	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		socket.send_text(JSON.stringify(packet))
+	else:
+		notice = "Sem ligacao ao servidor."
 
 func _bank_nearby() -> bool:
 	if not players.has(player_id):
@@ -1250,7 +1261,6 @@ func _on_creation_class_selected(index: int) -> void:
 
 var show_attributes: bool = false
 var show_bank: bool = false
-var bank_click_targets: Array = []
 var bank_page: int = 0
 
 func _paged_panel_page_count() -> int:
@@ -1267,32 +1277,34 @@ func _paged_panel_page_count() -> int:
 			mission_count += 1 # Reserva
 		return maxi(1, int(ceili(float(mission_count) / 3.0)))
 	if show_bank:
-		var bag_count: int = 0
-		var bank_count: int = 0
-		for item in profile.get("inventory", {}):
-			if str(item) != "Selo das Ruinas" and not EQUIPMENT_RARITY.has(str(item)):
-				bag_count += 1
-		bag_count += profile.get("gear_bag", []).size()
-		for item in profile.get("bank_items", {}):
-			if not EQUIPMENT_RARITY.has(str(item)):
-				bank_count += 1
-		bank_count += profile.get("bank_gear", []).size()
-		return maxi(1, int(ceili(float(maxi(bag_count, bank_count)) / 8.0)))
-	if show_inventory:
-		var entries: Array = []
-		var items: Dictionary = profile.get("inventory", {})
-		for item in items:
-			if int(items[item]) > 0 and not EQUIPMENT_RARITY.has(str(item)):
-				entries.append({"name":str(item), "amount":int(items[item]), "id":"", "level":0, "enchant":""})
-		for gear_value in profile.get("gear_bag", []):
-			if gear_value is Dictionary:
-				entries.append({"name":str(gear_value.get("name", "")), "amount":1, "id":str(gear_value.get("id", "")), "level":int(gear_value.get("level", 0)), "enchant":str(gear_value.get("enchant", ""))})
-		return maxi(1, int(ceili(float(_inventory_visible_entries(entries).size()) / 8.0)))
+		return hud.bank_pages(self)
+	if show_inventory and (_inventory_pages() > 1 or not show_shop):
+		return _inventory_pages()
 	if show_shop and smith_mode == "craft":
 		return maxi(1, int(ceili(float(SMITH_RECIPES.size()) / 5.0)))
 	if show_shop and smith_mode == "shop":
 		return _shop_page_count()
 	return 1
+
+# O servidor conta cada peça duas vezes (quantidade e gear_bag); a pilha é só o que sobra.
+func _loose_amount(item: String, count: int, pieces: Array) -> int:
+	for piece in pieces:
+		if piece is Dictionary and str(piece.get("name", "")) == item:
+			count -= 1
+	return count
+
+# Mochila como lista: pilhas de materiais e poções, depois cada peça guardada.
+func _inventory_entries() -> Array:
+	var entries: Array = []
+	var items: Dictionary = profile.get("inventory", {})
+	for item in items:
+		var loose := _loose_amount(str(item), int(items[item]), profile.get("gear_bag", []))
+		if loose > 0 and not EQUIPMENT_RARITY.has(str(item)):
+			entries.append({"name":str(item), "amount":loose, "id":"", "level":0, "enchant":""})
+	for gear_value in profile.get("gear_bag", []):
+		if gear_value is Dictionary:
+			entries.append({"name":str(gear_value.get("name", "")), "amount":1, "id":str(gear_value.get("id", "")), "level":int(gear_value.get("level", 0)), "enchant":str(gear_value.get("enchant", ""))})
+	return entries
 
 # Classe dona de cada item, igual a CLASS_EXCLUSIVE_ITEMS do servidor. "" = todas.
 const UNIVERSAL_ITEMS := ["Armadura de couro", "Colete do Salgueiro", "Couraça do Eco"]
@@ -1331,6 +1343,9 @@ func _shop_entries() -> Array:
 func _shop_page_count() -> int:
 	return maxi(1, int(ceili(float(_shop_entries().size()) / 6.0)))
 
+func _inventory_pages() -> int:
+	return maxi(1, int(ceili(float(_inventory_visible_entries(_inventory_entries()).size()) / Hud.ITEMS_PER_PAGE)))
+
 func _navigate_paged_panel(direction: int) -> bool:
 	var pages: int = _paged_panel_page_count()
 	if pages <= 1:
@@ -1339,7 +1354,7 @@ func _navigate_paged_panel(direction: int) -> bool:
 		quest_page = clampi(quest_page + direction, 0, pages - 1)
 	elif show_bank:
 		bank_page = clampi(bank_page + direction, 0, pages - 1)
-	elif show_inventory:
+	elif show_inventory and (_inventory_pages() > 1 or not show_shop):
 		inventory_page = clampi(inventory_page + direction, 0, pages - 1)
 	elif show_shop and smith_mode == "craft":
 		smith_recipe_page = clampi(smith_recipe_page + direction, 0, pages - 1)
@@ -1351,6 +1366,8 @@ func _navigate_paged_panel(direction: int) -> bool:
 	return true
 
 var field := preload("res://scripts/adventure.gd").new()
+const Hud := preload("res://scripts/hud.gd")
+var hud := Hud.new()
 var trail := preload("res://scripts/expedition.gd").new()
 
 func _input(event: InputEvent) -> void:
@@ -1358,6 +1375,9 @@ func _input(event: InputEvent) -> void:
 	if _input_overlays_and_function_keys(event):
 		return
 	if _input_session_and_global_keys(event):
+		return
+	# Janelas flutuantes: apanham o rato antes dos painéis e do mundo.
+	if hud.handle(self, event):
 		return
 	if _input_hero_picker_and_panels(event):
 		return
@@ -1385,7 +1405,8 @@ func _input_overlays_and_function_keys(event: InputEvent) -> bool:
 	if ledger.visible or confirm_action.visible:
 		return true
 	if trail.region!="" and login_authorized:
-		(trail if field.data.is_empty() else field).input(self,event)
+		if not hud.handle(self, event):
+			(trail if field.data.is_empty() else field).input(self,event)
 		return true
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
 		steady_warnings = not steady_warnings
@@ -1427,12 +1448,6 @@ func _input_session_and_global_keys(event: InputEvent) -> bool:
 				_plaza_send({"type":"pickup"})
 				get_viewport().set_input_as_handled()
 				return true
-		if show_inventory and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.shift_pressed:
-			for target in inventory_click_targets:
-				if target.rect.has_point(event.position) and not str(target.action).begins_with("unequip"):
-					_confirm_packet({"type":"drop","item":target.item,"gear_id":target.get("gear_id","")},"Soltar 1 × "+str(target.item)+" no chão?\nQualquer jogador próximo poderá recolher.")
-					get_viewport().set_input_as_handled()
-					return true
 	# A caixa LineEdit consome eventos de teclado; tratar ESC antes da GUI.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and (name_input.visible or class_picker.visible or gender_picker.visible):
 		_cancel_hero_creation()
@@ -1502,33 +1517,12 @@ func _input_bank_and_inventory(event: InputEvent) -> bool:
 	if show_bank and not _bank_nearby():
 		show_bank = false
 		notice = "Afastaste-te do armazém."
-	if show_bank and event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			bank_page += 1
-			get_viewport().set_input_as_handled()
-			return true
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			bank_page = maxi(0, bank_page - 1)
-			get_viewport().set_input_as_handled()
-			return true
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			for target in bank_click_targets:
-				if target["rect"].has_point(event.position):
-					if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
-						socket.send_text(JSON.stringify({"type":"bank_transfer", "direction":str(target["direction"]), "item":str(target["item"]), "gear_id":str(target.get("gear_id",""))}))
-					else:
-						notice = "Sem ligacao ao servidor. Nao foi possivel transferir o item."
-					get_viewport().set_input_as_handled()
-					return true
-		if Rect2(180, 75, 620, 430).has_point(event.position):
-			get_viewport().set_input_as_handled()
-			return true
-
-	# Filter controls and text search live entirely inside the backpack window.
+	# Teclado da busca da mochila (o rato é tratado em hud.gd).
 	if show_inventory and not name_input.visible and not sell_confirm_open:
 		if inventory_search_active and event is InputEventKey and event.pressed:
 			if event.keycode == KEY_ESCAPE or event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 				inventory_search_active = false
+				key_previous[KEY_ESCAPE] = true  # o mesmo toque não fecha as janelas
 			elif event.keycode == KEY_BACKSPACE:
 				if inventory_search.length() > 0:
 					inventory_search = inventory_search.substr(0, inventory_search.length() - 1)
@@ -1538,39 +1532,6 @@ func _input_bank_and_inventory(event: InputEvent) -> bool:
 				inventory_page = 0
 			get_viewport().set_input_as_handled()
 			return true
-		if event is InputEventMouseButton and event.pressed:
-			var filter_click: Vector2 = get_global_mouse_position()
-			if event.button_index == MOUSE_BUTTON_LEFT:
-				for tab_index in range(INVENTORY_CATEGORIES.size()):
-					var tab_rect: Rect2 = Rect2(511 + tab_index * 84, 250, 81, 20)
-					if tab_rect.has_point(filter_click):
-						inventory_category_index = tab_index
-						inventory_page = 0
-						inventory_search_active = false
-						get_viewport().set_input_as_handled()
-						return true
-				if Rect2(511, 273, 100, 20).has_point(filter_click):
-					inventory_rarity_index = (inventory_rarity_index + 1) % INVENTORY_RARITIES.size()
-					inventory_page = 0
-					inventory_search_active = false
-					get_viewport().set_input_as_handled()
-					return true
-				if Rect2(615, 273, 102, 20).has_point(filter_click):
-					inventory_sort_index = (inventory_sort_index + 1) % INVENTORY_SORTS.size()
-					inventory_page = 0
-					inventory_search_active = false
-					get_viewport().set_input_as_handled()
-					return true
-				if Rect2(721, 273, 207, 20).has_point(filter_click):
-					inventory_search_active = true
-					get_viewport().set_input_as_handled()
-					return true
-			elif event.button_index == MOUSE_BUTTON_RIGHT and Rect2(721, 273, 207, 20).has_point(filter_click):
-				inventory_search = ""
-				inventory_page = 0
-				inventory_search_active = false
-				get_viewport().set_input_as_handled()
-				return true
 	if dungeon_active and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not name_input.visible:
 		var crypt_mouse := get_global_mouse_position()
 		var crypt_origin := CRYPT_ORIGIN
@@ -1602,14 +1563,6 @@ func _input_diary_skills_and_shop(event: InputEvent) -> bool:
 					quest_page += 1
 			get_viewport().set_input_as_handled()
 			return true
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var click_pos: Vector2 = get_global_mouse_position()
-		for slot in range(2):
-			var rect: Rect2 = Rect2(HOTBAR_X + float(slot) * (HOTBAR_SIZE + HOTBAR_GAP), HOTBAR_Y, HOTBAR_SIZE, HOTBAR_SIZE)
-			if rect.has_point(click_pos) and not show_shop and not show_inventory and not show_dialog and not show_quests and not show_professions and not show_classes and not show_skill_tree:
-				_hotbar_action(slot)
-				get_viewport().set_input_as_handled()
-				return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and show_skill_tree:
 		var tree_click: Vector2 = get_global_mouse_position()
 		var selected_node: String = ""
@@ -1707,29 +1660,14 @@ func _input_context_menus_and_hover(event: InputEvent) -> bool:
 		var click := get_global_mouse_position()
 		if click.y < 44.0 or click.y > 540.0 or name_input.visible or not players.has(player_id):
 			return true
-		if show_inventory and Rect2(495, 60, 448, 458).has_point(click):
-			for target in inventory_click_targets:
-				if target["rect"].has_point(click):
-					_ask_sell(str(target["item"]), str(target.get("gear_id", "")))
-					get_viewport().set_input_as_handled()
-					return true
 		# Evita movimentacao ao clicar nas janelas.
-		if (show_inventory and Rect2(495, 60, 448, 458).has_point(click)) or (show_quests and Rect2(155, 55, 650, 465).has_point(click)):
+		if show_quests and Rect2(155, 55, 650, 465).has_point(click):
 			return true
 		if show_shop or show_dialog:
 			return true
 		# Botao direito reservado para venda e acoes de contexto.
 		get_viewport().set_input_as_handled()
 		return true
-	if event is InputEventMouseButton and event.pressed and show_inventory and Rect2(495, 60, 448, 458).has_point(get_global_mouse_position()):
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			inventory_page += 1
-			get_viewport().set_input_as_handled()
-			return true
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			inventory_page = maxi(0, inventory_page - 1)
-			get_viewport().set_input_as_handled()
-			return true
 	if event is InputEventMouseButton and event.pressed and show_shop and smith_mode == "craft" and Rect2(16, 62, 420, 455).has_point(get_global_mouse_position()):
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			smith_recipe_page = mini(int(ceili(float(SMITH_RECIPES.size()) / 5.0)) - 1, smith_recipe_page + 1)
@@ -1751,14 +1689,8 @@ func _input_context_menus_and_hover(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var mouse := get_global_mouse_position()
 		hover_item = ""
-		hover_gear_id = ""
-		if show_inventory:
-			for target in inventory_click_targets:
-				if target["rect"].has_point(mouse):
-					hover_item = str(target["item"])
-					hover_gear_id = str(target.get("gear_id", ""))
-					break
-		if hover_item == "" and show_shop:
+		var over: Dictionary = hud.find(mouse)
+		if show_shop and (over.is_empty() or hud.covered(self, str(over.win), mouse)):
 			for target in shop_click_targets:
 				if target["rect"].has_point(mouse):
 					hover_item = str(target["item"])
@@ -1778,18 +1710,6 @@ func _input_world_click(event: InputEvent) -> void:
 					show_shop = true
 					get_viewport().set_input_as_handled()
 					return
-		if show_inventory:
-			for target in inventory_click_targets:
-				if target["rect"].has_point(mouse):
-					if str(target["action"]) == "inspect":
-						notice = _item_description(str(target["item"]))
-					elif str(target["action"]) == "equip" and str(target.get("gear_id", "")) != "":
-						if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
-							socket.send_text(JSON.stringify({"type":"equip", "item":str(target["item"]), "gear_id":str(target["gear_id"])}))
-					else:
-						_send_action(str(target["action"]), str(target["item"]))
-					get_viewport().set_input_as_handled()
-					return
 		if show_shop:
 			for target in crafting_click_targets:
 				if target["rect"].has_point(mouse):
@@ -1806,7 +1726,7 @@ func _input_world_click(event: InputEvent) -> void:
 					return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var attack_mouse: Vector2 = get_global_mouse_position()
-		if attack_mouse.y >= 45.0 and attack_mouse.y < 538.0 and not show_inventory and not show_shop and not show_dialog and not show_quests and not show_professions and not show_classes and not show_skill_tree and not sell_confirm_open and not name_input.visible:
+		if attack_mouse.y >= 45.0 and attack_mouse.y < 538.0 and not show_shop and not show_dialog and not show_quests and not show_professions and not show_classes and not show_skill_tree and not sell_confirm_open and not name_input.visible:
 			var nearest_id := ""
 			var nearest_distance := 43.0
 			var attack_world: Vector2 = _screen_to_world(attack_mouse)
@@ -2102,7 +2022,7 @@ func _rarity_color(item: String) -> Color:
 		"Lendario": return Color("f6c66d")
 	return Color("697969")
 
-func _draw_individual_gear_comparison(gear_id: String) -> void:
+func _draw_individual_gear_comparison(gear_id: String, origin: Vector2) -> void:
 	var selected: Dictionary = {}
 	for value in profile.get("gear_bag", []):
 		if value is Dictionary and str(value.get("id", "")) == gear_id:
@@ -2132,7 +2052,6 @@ func _draw_individual_gear_comparison(gear_id: String) -> void:
 	var new_stat: int = int(candidate.get(attribute, 0)) + level * 2 + int(new_bonus.get(attribute, 0))
 	var old_stat: int = int(current.get(attribute, 0)) + current_level * 2 + int(old_bonus.get(attribute, 0))
 	var difference: int = new_stat - old_stat
-	var origin := Vector2(495, 370)
 	var area := Rect2(origin, Vector2(447, 174))
 	draw_rect(area, Color("14272b", 0.99))
 	draw_rect(area, _rarity_color(name), false, 2.0)
@@ -2166,7 +2085,7 @@ func _draw_individual_gear_comparison(gear_id: String) -> void:
 		_draw_panel_text(origin + Vector2(12, 142), "Encanto equipado: " + (current_enchant if current_enchant != "" else "Nenhum"), Color("b5d8bd"), 11)
 	_draw_panel_text(origin + Vector2(12, 162), "Unidade: " + gear_id.substr(0, 8) + " | Clica para equipar", Color("d6c8a8"), 11)
 
-func _draw_equipment_comparison(item: String) -> bool:
+func _draw_equipment_comparison(item: String, origin: Vector2) -> bool:
 	if not EQUIPMENT_COMPARE.has(item):
 		return false
 	var candidate: Dictionary = EQUIPMENT_COMPARE[item]
@@ -2180,7 +2099,6 @@ func _draw_equipment_comparison(item: String) -> bool:
 	var after: int = int(candidate.get(key, 0))
 	var diff: int = after - before
 	var diff_color: Color = Color("85e5a3") if diff > 0 else Color("f29a8d") if diff < 0 else Color("d2d5ce")
-	var origin: Vector2 = Vector2(495, 394) if show_inventory else Vector2(495, 78)
 	var area := Rect2(origin, Vector2(447, 134))
 	draw_rect(area, Color("14272b", 0.98))
 	draw_rect(area, Color("c4a76a"), false, 1.5)
@@ -2193,39 +2111,36 @@ func _draw_equipment_comparison(item: String) -> bool:
 		_draw_panel_text(origin + Vector2(250, 118), "Loja: %d ouro" % int(candidate["price"]), Color("f3ce80"), 11)
 	return true
 
-func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String, is_shop: bool = false) -> void:
+func _draw_item_icon(item: String, area: Rect2) -> void:
+	if official_item_icons.has(item):
+		draw_texture_rect(official_item_icons[item], area, false)
+		return
+	if visual_icons.has(item):
+		draw_texture_rect(visual_icons[item], area, false)
+		return
+	var lower_name: String = item.to_lower()
+	var fallback := false
+	for word in ["espada", "lamina", "arco", "cajado", "escudo", "aljava", "orbe", "armadura", "colete", "manto", "veste", "pocao"]:
+		fallback = fallback or lower_name.contains(word)
+	if not fallback:
+		draw_string(ThemeDB.fallback_font, area.position + Vector2(2, area.size.y * 0.7), _item_icon(item), HORIZONTAL_ALIGNMENT_CENTER, area.size.x - 4, 10, Color("b9771f"))
+		return
+	var category_index: int = 0
+	if lower_name.contains("arco"): category_index = 2
+	elif lower_name.contains("cajado"): category_index = 3
+	elif lower_name.contains("escudo"): category_index = 4
+	elif lower_name.contains("armadura") or lower_name.contains("colete"): category_index = 5
+	elif lower_name.contains("manto") or lower_name.contains("veste"): category_index = 6
+	elif lower_name.contains("pocao"): category_index = 13
+	draw_texture_rect_region(visual_items_reference, area, Rect2(float(category_index) * 69.75, 0, 69.75, 121))
+
+func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String) -> void:
 	var highlighted := rect.has_point(get_global_mouse_position())
 	draw_rect(rect, Color("405a54") if highlighted else Color("24363c"))
 	draw_rect(rect, Color("e8c76b") if highlighted else _rarity_color(item), false, 1.5)
 	var icon_rect := Rect2(rect.position + Vector2(5, 5), Vector2(43, rect.size.y - 10))
 	draw_rect(icon_rect, Color("364943"))
-	if official_item_icons.has(item):
-		draw_texture_rect(official_item_icons[item], Rect2(icon_rect.position + Vector2(2, 0), Vector2(39, 39)), false)
-	elif visual_icons.has(item):
-		draw_texture_rect(visual_icons[item], Rect2(icon_rect.position + Vector2(2, 0), Vector2(39, 39)), false)
-	else:
-		var fallback_icon: Texture2D = null
-		var lower_name: String = item.to_lower()
-		if lower_name.contains("espada") or lower_name.contains("lamina") or lower_name.contains("arco") or lower_name.contains("cajado"):
-			fallback_icon = visual_icons.get("Espada de ferro", null)
-		elif lower_name.contains("escudo") or lower_name.contains("aljava") or lower_name.contains("orbe"):
-			fallback_icon = visual_icons.get("Escudo de madeira", null)
-		elif lower_name.contains("armadura") or lower_name.contains("colete") or lower_name.contains("manto") or lower_name.contains("veste"):
-			fallback_icon = visual_icons.get("Armadura de couro", null)
-		elif lower_name.contains("pocao"):
-			fallback_icon = visual_icons.get("Pocao pequena", null)
-		if fallback_icon != null:
-			var category_index: int = 0
-			if lower_name.contains("arco"): category_index = 2
-			elif lower_name.contains("cajado"): category_index = 3
-			elif lower_name.contains("escudo"): category_index = 4
-			elif lower_name.contains("armadura") or lower_name.contains("colete"): category_index = 5
-			elif lower_name.contains("manto") or lower_name.contains("veste"): category_index = 6
-			elif lower_name.contains("pocao"): category_index = 13
-			var source_x: float = float(category_index) * 69.75
-			draw_texture_rect_region(visual_items_reference, Rect2(icon_rect.position + Vector2(2, 0), Vector2(39, 39)), Rect2(source_x, 0, 69.75, 121))
-		else:
-			_draw_panel_text(icon_rect.position + Vector2(5, 25), _item_icon(item), Color("f4d28c"), 12)
+	_draw_item_icon(item, Rect2(icon_rect.position + Vector2(2, 0), Vector2(39, 39)))
 	var name_max_width := rect.size.x - 111.0
 	var font := ThemeDB.fallback_font
 	var name_size := 11
@@ -2246,10 +2161,7 @@ func _draw_item_slot(rect: Rect2, item: String, amount: int, action: String, is_
 	if amount > 0:
 		_draw_panel_text(rect.position + Vector2(rect.size.x - 44, 24), "x%d" % amount, Color("f3ce80"), 12)
 	var target := {"rect":rect, "item":item, "action":action}
-	if is_shop:
-		shop_click_targets.append(target)
-	else:
-		inventory_click_targets.append(target)
+	shop_click_targets.append(target)
 
 func _load_visual_preferences() -> void:
 	var config := ConfigFile.new()
@@ -2339,6 +2251,7 @@ func _confirm_packet(packet: Dictionary, description: String) -> void:
 	confirm_action.popup_centered()
 
 func _ready() -> void:
+	hud.load_layout()
 	add_child(social)
 	social.submit.connect(_plaza_send)
 	add_child(plaza)
@@ -2404,14 +2317,8 @@ func _ready() -> void:
 
 var skill_cooldown_left: float = 0.0
 var class_skill_cooldown_left: float = 0.0
-# Barra de habilidades MVP 0.8.6 (sem alterar o servidor).
-const HOTBAR_X: float = 320.0
-const HOTBAR_Y: float = 480.0
-const HOTBAR_SIZE: float = 46.0
-const HOTBAR_GAP: float = 7.0
-
 func _hotbar_action(slot: int) -> void:
-	if name_input.visible or show_dialog or show_shop or show_inventory or show_quests or show_professions or show_classes or show_skill_tree or sell_confirm_open:
+	if name_input.visible or show_dialog or show_shop or show_quests or show_professions or show_classes or show_skill_tree or sell_confirm_open:
 		return
 	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		notice = "Liga o servidor para usar habilidades."
@@ -2454,44 +2361,6 @@ func _skill_label(key: int) -> String:
 		return str(entry["label"])
 	var fallback: Dictionary = DEFAULT_SKILL_BOOK.get(str(profile.get("combat_class", "Guerreiro")), {})
 	return str(fallback.get(key, "Habilidade"))
-
-func _draw_hotbar() -> void:
-	var font: Font = ThemeDB.fallback_font
-	var keys: Array[int] = [1, 2, 3, 5]
-	var symbols: Array[String] = ["*", "!", "+", "#"]
-	for i in range(4):
-		var key: int = keys[i]
-		var x: float = HOTBAR_X + float(i) * (HOTBAR_SIZE + HOTBAR_GAP) - 20.0
-		var rect: Rect2 = Rect2(x, HOTBAR_Y, HOTBAR_SIZE, HOTBAR_SIZE)
-		var left: float = 0.0
-		var total: float = 3.0
-		var label: String = "ESPEC."
-		match key:
-			1:
-				left = skill_cooldown_left
-				total = float(_book_entry(1).get("cd", 3.0))
-				label = "ARCANO"
-			2:
-				left = class_skill_cooldown_left
-				total = float(_book_entry(2).get("cd", 4.5))
-				label = "CLASSE"
-			3, 5:
-				left = float(extra_cd.get(key, 0.0))
-				total = float(_book_entry(key).get("cd", 3.0))
-				label = _skill_label(key).to_upper().substr(0, 8)
-		var locked: bool = false
-		draw_rect(rect, Color("172b32", 0.94))
-		draw_rect(rect, Color("8f9b94") if not locked else Color("4d5a5c"), false, 1.5)
-		draw_string(font, Vector2(x + 5.0, HOTBAR_Y + 11.0), str(key), HORIZONTAL_ALIGNMENT_LEFT, 16, 10, Color("f5d796"))
-		draw_string(font, Vector2(x + 17.0, HOTBAR_Y + 28.0), symbols[i], HORIZONTAL_ALIGNMENT_LEFT, 22, 17, Color("f6d99b") if not locked else Color("66726f"))
-		draw_string(font, Vector2(x + 1.0, HOTBAR_Y + 41.0), label, HORIZONTAL_ALIGNMENT_CENTER, 44, 8, Color("cfe2da"))
-		var mana_cost: int = int(_book_entry(key).get("mana", 0))
-		if mana_cost > 0:
-			draw_string(font, Vector2(x + 26.0, HOTBAR_Y + 11.0), "%dMP" % mana_cost, HORIZONTAL_ALIGNMENT_LEFT, 20, 8, Color("a6c8ff"))
-		if left > 0.0:
-			var ratio: float = clampf(left / maxf(0.1, total), 0.0, 1.0)
-			draw_rect(Rect2(x + 1.0, HOTBAR_Y + 1.0, HOTBAR_SIZE - 2.0, (HOTBAR_SIZE - 2.0) * ratio), Color(0.06, 0.08, 0.13, 0.68))
-			draw_string(font, Vector2(x + 8.0, HOTBAR_Y + 29.0), "%.1f" % left, HORIZONTAL_ALIGNMENT_LEFT, 34, 14, Color.WHITE)
 
 func _process(delta: float) -> void:
 	# Etapas do quadro: temporizadores, rede, sessão, atalhos, movimento. Cada uma tem a sua função.
@@ -2967,6 +2836,7 @@ func _handle_panel_hotkeys() -> void:
 		show_classes = false
 		show_skill_tree = false
 		show_attributes = false
+		hud.close_all()
 	if _pressed_once(KEY_Z) and not name_input.visible:
 		# Z abre/fecha a lista; nao interfere com a criacao (N).
 		saved_hero_picker.visible = not saved_hero_picker.visible
@@ -3017,8 +2887,8 @@ func _dungeon_input(delta: float, attack_key_pressed: bool, heal_key_pressed: bo
 	if dungeon_active and not name_input.visible and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		dungeon_walk_timer -= delta
 		dungeon_manual_pause = maxf(0.0, dungeon_manual_pause - delta)
-		var crypt_dx := int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A))
-		var crypt_dy := int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
+		var crypt_dx := 0 if _typing() else int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A))
+		var crypt_dy := 0 if _typing() else int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
 		var crypt_manual: bool = absi(crypt_dx) + absi(crypt_dy) > 0
 		var crypt_class_move := str(profile.get("combat_class", "Guerreiro"))
 		var crypt_attack_range: int = 1 if crypt_class_move == "Guerreiro" else (3 if crypt_class_move == "Arqueiro" else 2)
@@ -3067,27 +2937,31 @@ func _dungeon_input(delta: float, attack_key_pressed: bool, heal_key_pressed: bo
 # Etapa 7: envia o movimento (WASD ou clique), interações E/G/F, inventário e combate automático.
 func _send_movement_and_interactions(delta: float) -> void:
 	auto_attack_elapsed += delta
-	var manual_movement := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D)
+	var keys_free := not _typing()
+	var manual_movement := keys_free and (Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D))
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not dungeon_active:
 		_click_attack_update(delta, manual_movement)
 		_auto_update(delta, manual_movement)
 	send_elapsed += delta
-	var f_down := Input.is_physical_key_pressed(KEY_F)
-	var g_down := Input.is_physical_key_pressed(KEY_G)
-	var e_down := Input.is_physical_key_pressed(KEY_E)
-	var space_down := Input.is_physical_key_pressed(KEY_SPACE)
-	var i_down := Input.is_physical_key_pressed(KEY_I)
+	var f_down := keys_free and Input.is_physical_key_pressed(KEY_F)
+	var g_down := keys_free and Input.is_physical_key_pressed(KEY_G)
+	var e_down := keys_free and Input.is_physical_key_pressed(KEY_E)
+	var space_down := keys_free and Input.is_physical_key_pressed(KEY_SPACE)
+	var i_down := keys_free and Input.is_physical_key_pressed(KEY_I)
 	if i_down and not was_i_down:
-		show_inventory = not show_inventory
-		_play_feedback("panel")
+		if dungeon_active:
+			notice = "A mochila não abre dentro da Cripta."
+		else:
+			show_inventory = not show_inventory
+			_play_feedback("panel")
 	was_i_down = i_down
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN and not name_input.visible:
 		if send_elapsed >= 0.05:
 			send_elapsed = 0.0
-			var direction := Vector2(
+			var direction: Vector2 = Vector2(
 				int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
 				int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W))
-			).normalized()
+			).normalized() if keys_free else Vector2.ZERO
 			if direction.length_squared() > 0.0:
 				nav_active = false # WASD cancela o percurso.
 				manual_click_route = false
@@ -3224,10 +3098,12 @@ func _draw_region_signs() -> void:
 		draw_string(font, at + Vector2(11, 24), str(region_sign["label"]), HORIZONTAL_ALIGNMENT_LEFT, 204, 13, Color("ffe9ba"))
 
 func _draw() -> void:
+	hud.begin_frame()
 	if trail.region!="":
 		(trail if field.data.is_empty() else field).paint(self)
+		draw_set_transform(Vector2.ZERO)
+		hud.draw_status(self, false)
 		return
-	inventory_click_targets.clear()
 	shop_click_targets.clear()
 	crafting_click_targets.clear()
 	smith_dialog_click_targets.clear()
@@ -3236,8 +3112,10 @@ func _draw() -> void:
 	_draw_world_overlays()
 	_draw_hud_layers()
 	_draw_shop_panel()
-	_draw_inventory_panel()
-	_draw_tooltip_and_bank_panel()
+	if show_bank and not _bank_nearby():
+		show_bank = false
+	hud.draw_panels(self)
+	_draw_tooltips()
 	_draw_quests_dialog_and_confirm()
 
 
@@ -3390,6 +3268,9 @@ func _draw_world_overlays() -> void:
 				"%.1f s" % remaining, HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color("fff1b1"))
 		else:
 			draw_arc(pulse_center, pulse_radius * pulse_fraction, 0.0, TAU, 64, Color(1.0, 0.90, 0.50, 0.88), 3.0)
+	if players.has(player_id) and not dungeon_active:
+		var me: Dictionary = players[player_id]
+		hud.draw_feet_bars(self, actor_motion.get("p:" + player_id, {}).get("draw", Vector2(float(me.get("x", 0)), float(me.get("y", 0)))))
 	_draw_gather_animations()
 	_draw_class_cast_fx()
 	_draw_basic_projectiles()
@@ -3407,9 +3288,12 @@ func _draw_hud_layers() -> void:
 	draw_set_transform(Vector2.ZERO)
 	_draw_hud()
 	_draw_quest_tracker()
-	_draw_hotbar()
 	if dungeon_active:
 		_draw_crypt_dungeon()
+		hud.draw_crypt_vitals(self)
+	else:
+		hud.draw_status(self)
+		hud.draw_hotbar(self)
 	if crypt_victory_time > 0.0:
 		_draw_crypt_victory()
 	if show_classes:
@@ -3478,7 +3362,7 @@ func _draw_shop_panel() -> void:
 			for i in range(mini(6, shop_list.size() - sell_page * 6)):
 				var entry_shop: Dictionary = shop_list[sell_page * 6 + i]
 				var rr := Rect2(30, 130 + i * 55, 404, 51)
-				_draw_item_slot(rr, str(entry_shop["item"]), 0, "buy", true)
+				_draw_item_slot(rr, str(entry_shop["item"]), 0, "buy")
 				var bonus := "+%d ATQ" % int(entry_shop["attack"]) if int(entry_shop["attack"]) > 0 else "+%d DEF" % int(entry_shop["defense"])
 				_draw_panel_text(Vector2(326, 147 + i * 55), bonus, Color("b5d8bd"), 11)
 				_draw_panel_text(Vector2(337, 165 + i * 55), "%d G" % int(entry_shop["price"]), Color("f3ce80"), 11)
@@ -3488,158 +3372,14 @@ func _draw_shop_panel() -> void:
 
 
 
-# Etapa 6: mochila.
-func _draw_inventory_panel() -> void:
-	if show_inventory:
-		_draw_rpg_panel(Rect2(495, 62, 447, 455), "MOCHILA E EQUIPAMENTOS", "I")
-		var equipment: Dictionary = profile.get("equipment", {})
-		_draw_panel_text(Vector2(511, 118), "EQUIPADO  (CLICA PARA RETIRAR)", Color("f3ce80"), 13)
-		var slots := ["weapon", "offhand", "armor"]
-		var labels := ["ARMA", "SECUNDÁRIO", "ARMADURA"]
-		for i in range(slots.size()):
-			var equipped := _equip_label(equipment.get(slots[i]))
-			var r := Rect2(511 + i * 139, 131, 132, 78)
-			draw_rect(r, Color("2b4041"))
-			draw_rect(r, Color("a98e58"), false, 1.0)
-			_draw_panel_text(r.position + Vector2(7, 20), labels[i], Color("f3ce80"), 11)
-			if equipped == "Nao equipado":
-				_draw_panel_text(r.position + Vector2(7, 43), "Vazio", Color("b5c8c0"), 12)
-				continue
-			var icon: Texture2D = official_item_icons.get(equipped, visual_icons.get(equipped))
-			var text_x := 7.0
-			if icon != null:
-				draw_texture_rect(icon, Rect2(r.position + Vector2(5, 28), Vector2(32, 32)), false)
-				text_x = 40.0
-			_draw_dialog_wrapped(r.position + Vector2(text_x, 39), equipped, r.size.x - text_x - 6, 11, 12.0)
-			inventory_click_targets.append({"rect":r,"item":equipped,"action":"unequip"})
-		var active_tool := str(profile.get("subclass_tool", ""))
-		var tool_rect := Rect2(511, 214, 417, 34)
-		draw_rect(tool_rect, Color("2b4041"))
-		draw_rect(tool_rect, Color("a98e58"), false, 1.0)
-		_draw_panel_text(Vector2(519, 236), "SUBCLASSE: " + (active_tool if active_tool != "" and active_tool != "<null>" else "Nenhuma"), Color("f3ce80"), 12)
-		if active_tool != "" and active_tool != "<null>":
-			inventory_click_targets.append({"rect":tool_rect,"item":active_tool,"action":"unequip_tool"})
-		# MVP 1.0.6.9: five dedicated inventory tabs, without modifying server inventory.
-		var tab_labels: Array[String] = ["TODOS", "EQUIP.", "MATER.", "POCOES", "MISSAO"]
-		for tab_index in range(tab_labels.size()):
-			var tab_rect: Rect2 = Rect2(511 + tab_index * 84, 250, 81, 20)
-			var selected: bool = tab_index == inventory_category_index
-			draw_rect(tab_rect, Color("3a5862") if selected else Color("233d43"))
-			draw_rect(tab_rect, Color("90caff") if selected else Color("a98e58"), false, 1.0 if not selected else 2.0)
-			_draw_panel_text(tab_rect.position + Vector2(5, 14), tab_labels[tab_index], Color("d3f0ff") if selected else Color("f3ce80"), 10, 73.0)
-		for filter_rect in [Rect2(511, 273, 100, 20), Rect2(615, 273, 102, 20), Rect2(721, 273, 207, 20)]:
-			draw_rect(filter_rect, Color("233d43"))
-			draw_rect(filter_rect, Color("a98e58"), false, 1.0)
-		_draw_panel_text(Vector2(516, 287), "Rar.: " + INVENTORY_RARITIES[inventory_rarity_index], Color("f3ce80"), 10, 90.0)
-		_draw_panel_text(Vector2(620, 287), "Ord.: " + INVENTORY_SORTS[inventory_sort_index], Color("f3ce80"), 10, 94.0)
-		var search_label: String = "Busca: " + inventory_search
-		if inventory_search_active:
-			search_label += "_"
-		elif inventory_search == "":
-			search_label += "(clique para escrever)"
-		_draw_panel_text(Vector2(726, 287), search_label, Color("c5e7ec"), 10, 195.0)
-
-		var items: Dictionary = profile.get("inventory", {})
-		var index := 0
-		var inventory_entries: Array = []
-		var gear_bag: Array = profile.get("gear_bag", [])
-		for inventory_item in items:
-			if int(items[inventory_item]) > 0 and not EQUIPMENT_RARITY.has(str(inventory_item)):
-				inventory_entries.append({"name":str(inventory_item), "amount":int(items[inventory_item]), "id":"", "level":0, "enchant":""})
-		for gear_value in gear_bag:
-			if gear_value is Dictionary:
-				var gear: Dictionary = gear_value
-				inventory_entries.append({"name":str(gear.get("name", "")), "amount":1, "id":str(gear.get("id", "")), "level":int(gear.get("level",0)), "enchant":str(gear.get("enchant", ""))})
-		inventory_entries = _inventory_visible_entries(inventory_entries)
-		inventory_page = mini(inventory_page, maxi(0, int(ceili(float(inventory_entries.size()) / 8.0)) - 1))
-		for entry_value in inventory_entries.slice(inventory_page * 8, (inventory_page + 1) * 8):
-			var entry: Dictionary = entry_value
-			var item: String = str(entry["name"])
-			if index >= 8:
-				break
-			var col_index := index % 2
-			var row_index := int(index / 2.0)
-			var item_rect := Rect2(511 + col_index * 212, 296 + row_index * 40, 205, 37)
-			var action := "equip" if str(entry["id"]) != "" else "use" if item in ["Pocao pequena", "Pocao media", "Pocao completa"] else "equip_tool" if item in ["Machado de lenhador", "Picareta de mineiro", "Kit de herbalista", "Machado de aco", "Picareta de aco", "Kit botanico"] else "inspect"
-			_draw_item_slot(item_rect, item, int(entry["amount"]), action)
-			if str(entry["id"]) != "":
-				var details := "+%d" % int(entry["level"])
-				if str(entry["enchant"]) != "":
-					details += " " + str(entry["enchant"])
-				_draw_panel_text(item_rect.position + Vector2(57, 38), details, Color("f3ce80"), 10, 140.0)
-				inventory_click_targets[inventory_click_targets.size() - 1]["gear_id"] = str(entry["id"])
-			index += 1
-		if inventory_entries.is_empty():
-			_draw_panel_text(Vector2(511, 317), "Nenhum item corresponde aos filtros.", Color("abb7b1"), 13)
-		var set_names: Array[String] = ["Lamina do Sino Partido", "Escudo do Sino Partido", "Armadura do Sino Partido"]
-		var set_count: int = 0
-		for set_slot in slots:
-			if str(equipment.get(set_slot, "")) in set_names:
-				set_count += 1
-		var set_status: String = "CONJUNTO DO SINO: %d/3" % set_count
-		if set_count >= 3:
-			set_status += "  +8 DEF  +12 ATQ"
-		elif set_count >= 2:
-			set_status += "  +8 DEF"
-		else:
-			set_status += "  2 pecas: +8 DEF | 3: +12 ATQ"
-		_draw_panel_text(Vector2(511, 462), set_status, Color("90caff") if set_count >= 2 else Color("b8c6ca"), 11, 420.0)
-		_draw_panel_text(Vector2(511, 478), "Mochila %d/%d  ·  Shift + clique para soltar no chão" % [inventory_page + 1, maxi(1, int(ceili(float(inventory_entries.size()) / 8.0)))], Color("f3ce80"), 12)
-		_draw_panel_text(Vector2(511, 500), "Esquerdo: usar/equipar | Direito: vender | Roda / Setas: paginas | Abas acima", Color("b5d8bd"), 12)
-
-
-# Etapa 7: dica de item e armazém.
-func _draw_tooltip_and_bank_panel() -> void:
-	if hover_item != "" and (show_inventory or show_shop):
-		if hover_gear_id != "" and show_inventory:
-			_draw_individual_gear_comparison(hover_gear_id)
-		elif not _draw_equipment_comparison(hover_item):
+# Etapa 6: dicas. Os itens das janelas flutuantes são tratados em hud.gd.
+func _draw_tooltips() -> void:
+	if hover_item != "" and show_shop:
+		if not _draw_equipment_comparison(hover_item, Vector2(495, 78)):
 			var tip := Rect2(Vector2(495, 519), Vector2(447, 27))
 			draw_rect(tip, Color("18272a", 0.96))
 			_draw_panel_text(tip.position + Vector2(8, 18), _item_description(hover_item), Color("f3ce80"), 12)
-	if show_bank and not _bank_nearby():
-		show_bank = false
-	if show_bank:
-		_draw_rpg_panel(Rect2(180, 75, 620, 430), "ARMAZEM PESSOAL", "B")
-		var guardian_line: String = "Guardiã: Guarda um item e recebe 75 ouro e 2 pocoes."
-		if bool(profile.get("bank_intro_done", false)):
-			var supply: Dictionary = profile.get("bank_supply_progress", {})
-			guardian_line = "Reserva: Madeira %d/5 | Rocha %d/3. Premio: 180 ouro + 120 XP." % [int(supply.get("Fragmento de madeira", 0)), int(supply.get("Fragmento de rocha", 0))]
-			if bool(profile.get("bank_supply_done", false)):
-				guardian_line = "Guardiã: Reserva de Valedouro concluida. Obrigada!"
-		_draw_panel_text(Vector2(200, 123), guardian_line, Color("a9e1ff"), 11, 560.0)
-		_draw_panel_text(Vector2(200, 146), "MOCHILA  (clique para guardar 1)", Color("f3ce80"), 12)
-		_draw_panel_text(Vector2(500, 146), "BAU  (clique para retirar 1)", Color("90caff"), 12)
-		bank_click_targets.clear()
-		var bag_entries: Array = []
-		var bank_entries: Array = []
-		for item_key in profile.get("inventory", {}):
-			if str(item_key) != "Selo das Ruinas" and not EQUIPMENT_RARITY.has(str(item_key)):
-				bag_entries.append({"name":str(item_key), "amount":int(profile["inventory"][item_key]), "id":""})
-		for gear_value in profile.get("gear_bag", []):
-			if gear_value is Dictionary:
-				bag_entries.append({"name":str(gear_value.get("name","")), "amount":1, "id":str(gear_value.get("id",""))})
-		var stored: Dictionary = profile.get("bank_items", {})
-		for item_key in stored:
-			if not EQUIPMENT_RARITY.has(str(item_key)):
-				bank_entries.append({"name":str(item_key), "amount":int(stored[item_key]), "id":""})
-		for gear_value in profile.get("bank_gear", []):
-			if gear_value is Dictionary:
-				bank_entries.append({"name":str(gear_value.get("name","")), "amount":1, "id":str(gear_value.get("id",""))})
-		bag_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["name"]) < str(b["name"]))
-		bank_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["name"]) < str(b["name"]))
-		var max_pages: int = maxi(1, int(ceili(float(maxi(bag_entries.size(), bank_entries.size())) / 8.0)))
-		bank_page = mini(bank_page, max_pages - 1)
-		for side in range(2):
-			var entries: Array = bag_entries if side == 0 else bank_entries
-			for row_index in range(mini(8, maxi(0, entries.size() - bank_page * 8))):
-				var entry: Dictionary = entries[bank_page * 8 + row_index]
-				var cell: Rect2 = Rect2(198 + side * 300, 157 + row_index * 38, 283, 33)
-				draw_rect(cell, Color("2b4041"))
-				draw_rect(cell, Color("a98e58"), false, 1.0)
-				_draw_panel_text(cell.position + Vector2(6, 23), str(entry["name"]) + " x%d" % int(entry["amount"]), Color("e5e9df"), 11, 267.0)
-				bank_click_targets.append({"rect":cell, "item":str(entry["name"]), "gear_id":str(entry["id"]), "direction":"deposit" if side == 0 else "withdraw"})
-		_draw_panel_text(Vector2(201, 482), "Pagina %d/%d | Roda / Setas cima-baixo | B: fechar" % [bank_page + 1, max_pages], Color("b5d8bd"), 11)
+	hud.draw_tooltip(self)
 
 
 # Etapa 8: diário de missões, diálogo e confirmação de venda.
@@ -3951,7 +3691,7 @@ func _collect_missions() -> Array[Dictionary]:
 	return Missions.collect(profile)
 
 func _draw_quest_tracker() -> void:
-	if player_id == "" or dungeon_active or show_quests or show_inventory or show_shop or show_professions or show_classes or show_skill_tree or show_dialog or show_attributes or show_bank:
+	if player_id == "" or dungeon_active or show_quests or show_shop or show_professions or show_classes or show_skill_tree or show_dialog or show_attributes:
 		return
 	var font := ThemeDB.fallback_font
 	var shown: Array[Dictionary] = []
@@ -3965,11 +3705,12 @@ func _draw_quest_tracker() -> void:
 	var h := 24.0
 	for m in shown:
 		h += 46.0 if not (m.get("progress", []) as Array).is_empty() else 34.0
-	var box := Rect2(8, 54, 214, h + 4.0)
+	var top: float = hud.tracker_top()
+	var box := Rect2(8, top, 214, h + 4.0)
 	draw_rect(box, Color(0.07, 0.11, 0.13, 0.82))
 	draw_rect(box, Color("a98e58"), false, 1.0)
-	draw_string(font, Vector2(16, 70), "MISSOES (Q)", HORIZONTAL_ALIGNMENT_LEFT, 196, 11, Color("f2d69c"))
-	var y := 78.0
+	draw_string(font, Vector2(16, top + 16.0), "MISSOES (Q)", HORIZONTAL_ALIGNMENT_LEFT, 196, 11, Color("f2d69c"))
+	var y := top + 24.0
 	for m in shown:
 		var ready: bool = str(m.get("state", "")) == "ready"
 		draw_string(font, Vector2(16, y + 12.0), str(m["title"]), HORIZONTAL_ALIGNMENT_LEFT, 198, 12, Color("a8ebc0") if ready else Color("ffe2a2"))
@@ -3995,18 +3736,9 @@ func _draw_hud() -> void:
 	# O mundo continua clicavel apenas acima de y=538; nao alterar limites de input.
 	draw_rect(Rect2(0, 538, 960, 102), Color("172329", 0.98))
 	draw_line(Vector2(0, 538), Vector2(960, 538), Color("c69a5c"), 2)
-	var hp: float = float(profile.get("hp", 0))
-	var max_hp: float = maxf(1.0, float(profile.get("max_hp", 1)))
-	var xp: float = float(profile.get("xp", 0))
-	var xp_next: float = maxf(1.0, float(profile.get("xp_next", 100)))
-	var mana: float = float(profile.get("mana", 100))
-	var max_mana: float = maxf(1.0, float(profile.get("max_mana", 100)))
-	_bar(Rect2(15, 547, 220, 15), hp / max_hp, Color("bb4d53"), "VIDA %d / %d" % [int(hp), int(max_hp)])
-	_bar(Rect2(15, 567, 220, 15), mana / max_mana, Color("9663d4"), "MANA %d / %d" % [int(mana), int(max_mana)])
-	_bar(Rect2(15, 587, 220, 13), xp / xp_next, Color("679cce"), "XP %d / %d" % [int(xp), int(xp_next)])
-	draw_string(font, Vector2(252, 558), "NIVEL %s   %s   OURO %s   LOBOS %s/3" % [str(profile.get("level", 1)), str(profile.get("combat_class", "Guerreiro")), str(profile.get("gold", 0)), str(profile.get("kills", 0))], HORIZONTAL_ALIGNMENT_LEFT, 476, 14, Color("e9d49f"))
-	draw_string(font, Vector2(252, 577), "WASD | Clique atacar | 1 2 3 5 Habil. | H Vida | J Mana | K Cripta", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
-	draw_string(font, Vector2(252, 594), "T Auto | C Classes | L Talentos | B Armazem | E Falar | I Mochila | M Loja | Q Missoes | P Profissoes", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
+	draw_string(font, Vector2(15, 558), "NIVEL %s   %s   OURO %s   LOBOS %s/3" % [str(profile.get("level", 1)), str(profile.get("combat_class", "Guerreiro")), str(profile.get("gold", 0)), str(profile.get("kills", 0))], HORIZONTAL_ALIGNMENT_LEFT, 476, 14, Color("e9d49f"))
+	draw_string(font, Vector2(15, 577), "WASD | Clique atacar | 1 2 3 5 Habil. | H Vida | J Mana | K Cripta", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
+	draw_string(font, Vector2(15, 594), "T Auto | C Classes | L Talentos | B Armazem | E Falar | I Mochila | M Loja | Q Missoes | P Profissoes", HORIZONTAL_ALIGNMENT_LEFT, 688, 11, Color("d6e2dc"))
 	if auto_combat:
 		draw_string(font, Vector2(760, 558), "AUTO: ON", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("ffbd70"))
 	_draw_panel_text(Vector2(688, 577), "F7 Avisos: fixos" if steady_warnings else "F7 Avisos: animados", Color("d6e2dc"), 11, 123)
@@ -4242,14 +3974,14 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var equipment: Dictionary = appearance.get("equipment", {})
 	var heroina_entry: Array = []
 	var female_suit := false
-	var female_archer_suit := false
+	# Arqueiro e Mago (os dois géneros): traje pintado em camadas; só fica vazio com peças de outra classe.
+	var painted := _painted_outfit(female, combat_class, equipment)
 	if female:
 		heroina_entry = _heroina_traje(str(equipment.get("armor", "")))
 		female_suit = not heroina_entry.is_empty() and heroina_entry[1] == "suit"
-		female_archer_suit = str(equipment.get("armor", "")) == "Colete do Sino Partido" and str(equipment.get("weapon", "")) == "Arco do Sino Partido" and str(equipment.get("offhand", "")).begins_with("Aljava")
 		# A heroína tem 8 quadros de marcha e um repouso por direção; os trajes pintados a partir dos
 		# heróis só têm o repouso no quadro 0.
-		var rest: int = 0 if (female_suit or female_archer_suit) else HeroRigF.REPOUSO[direction]
+		var rest: int = 0 if (female_suit if painted.is_empty() else str(painted.armor) != "") else HeroRigF.REPOUSO[direction]
 		frame = HeroRigF.MARCHA[int(walk_clock * ACTOR_ANIM_SPEED * 2.0) % 8] if moving else rest
 		if attack_left > 0.0 and combat_class == "Guerreiro":
 			frame = 3 if swing > 0.55 else rest
@@ -4257,6 +3989,9 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 		frame = 2 if swing > 0.55 else 0
 	var source := Rect2(frame * SPRITE_W, direction * SPRITE_H, SPRITE_W, SPRITE_H)
 	var target := Rect2(feet - Vector2(size.x * 0.5, size.y), size)
+	if not painted.is_empty():
+		_draw_painted_outfit(painted, target, source, direction, frame, swing, equipment, appearance.get("gear_equipped", {}), canvas_offset)
+		return
 	var scale_to_cell := size / Vector2(SPRITE_W, SPRITE_H)
 	# Encaixes medidos na arte (tools/encaixes/medir_maos.py): a arma segue a mão em cada quadro.
 	var weapon_hand: Vector2 = HeroRigF.MAO_DIR[direction] if female else HeroRig.MAO_DIR[direction][frame]
@@ -4267,13 +4002,6 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	var staff := str(equipment.get("weapon","")).begins_with("Cajado")
 	var quiver := str(equipment.get("offhand","")).begins_with("Aljava")
 	var plate: bool = not female and WARRIOR_SUITS.has(str(equipment.get("armor", "")))
-	# The full ranger suit has the belt, quiver strap and bow baked into each pose.
-	if not female and bow and quiver and equipment.get("armor") == "Colete do Sino Partido" and equipment.get("weapon") == "Arco do Sino Partido":
-		draw_texture_rect_region(ARCHER_SUIT,target,source)
-		return
-	if female and female_archer_suit and bow:
-		draw_texture_rect_region(_heroina_texture(HeroinaTrajes.ARQUEIRO_SINO_ARCO), target, source)
-		return
 	if female_suit:
 		weapon_hand = HeroinaTrajes.PLACAS_MAO_DIR[direction]
 		offhand = HeroinaTrajes.PLACAS_MAO_ESQ[direction]
@@ -4329,20 +4057,137 @@ func _draw_equipped_hero(feet: Vector2, facing: String, moving: bool, attack_lef
 	if worn != null:
 		if worn != body_sheet:
 			draw_texture_rect_region(worn, target, source)
-		var equipped_armor: Dictionary = gear.get("armor", {})
-		if equipped_armor.get("name", "") == armor_name:
-			var sheen := Color.TRANSPARENT
-			match str(equipped_armor.get("enchant", "")):
-				"Furia": sheen = Color(1.0, 0.80, 0.68)
-				"Protecao": sheen = Color(0.78, 0.91, 1.0)
-				"Runico": sheen = Color(0.91, 0.82, 1.0)
-			if sheen.a > 0.0:
-				sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
-				draw_texture_rect_region(worn, target, source, sheen)
+		_draw_armor_sheen(worn, target, source, armor_name, gear)
 	if direction != 1 or staff:
 		_draw_hero_item("weapon", equipment, gear, weapon_pos, weapon_scale, angle, canvas_offset)
 	if (quiver and direction == 1) or (not quiver and direction == 0):
 		_draw_hero_item("offhand", equipment, gear, offhand_pos, scale_to_cell, 0.0, canvas_offset)
+
+# Camadas pintadas do Arqueiro ou do Mago para este equipamento. Fica vazio (caminho antigo) para o
+# Guerreiro e quando alguma peça não é da classe.
+func _painted_outfit(female: bool, combat_class: String, equipment: Dictionary) -> Dictionary:
+	var sheets: Dictionary = HeroTrajes.FEMININO if female else HeroTrajes.MASCULINO
+	var armor := _equipped_name(equipment, "armor")
+	var weapon := _equipped_name(equipment, "weapon")
+	var off := _equipped_name(equipment, "offhand")
+	var body_path: String = sheets.corpos.get(combat_class + "|" + armor, "")
+	if body_path == "":
+		return {}
+	if weapon != "" and (not sheets.armas.has(weapon) or sheets.armas[weapon][0] != combat_class):
+		return {}
+	var quiver: bool = combat_class == "Arqueiro" and sheets.aljavas.has(off)
+	var orb: bool = combat_class == "Mago" and HeroTrajes.ORBES.has(off)
+	if off != "" and not quiver and not orb:
+		return {}
+	return {"sheets": sheets, "class": combat_class, "body": body_path, "armor": armor, "weapon": weapon, "off": off,
+		"quiver": quiver, "orb": orb}
+
+
+func _draw_painted_outfit(outfit: Dictionary, target: Rect2, source: Rect2, direction: int, frame: int, swing: float,
+		equipment: Dictionary, gear: Dictionary, canvas_offset: Vector2) -> void:
+	var sheets: Dictionary = outfit.sheets
+	var archer: bool = outfit["class"] == "Arqueiro"
+	var bare: bool = outfit.armor == ""
+	var weapon: String = outfit.weapon
+	var scale_to_cell := target.size / source.size
+	var weapon_target := target
+	if archer:
+		# No disparo o corpo inclina-se para a frente e o arco avança com a mão.
+		var forward: Vector2 = [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)][direction]
+		target.position += forward * 2.0 * swing * scale_to_cell
+		weapon_target.position = target.position + (forward + Vector2(0, -1)) * swing * scale_to_cell
+	else:
+		weapon_target.position.y -= 5.0 * swing * scale_to_cell.y       # o cajado sobe dentro da mão
+	var quiver_target := target
+	if bare:
+		quiver_target.position += sheets.aljava_sem[direction] * scale_to_cell
+	# Brilhos do encantamento: sempre por trás da figura.
+	if weapon != "":
+		_draw_painted_glow("weapon", weapon, gear, weapon_target, sheets.centro[outfit["class"]][1 if bare else 0][direction], scale_to_cell, canvas_offset)
+	if outfit.quiver:
+		_draw_painted_glow("offhand", outfit.off, gear, quiver_target, sheets.centro.aljava[direction], scale_to_cell, canvas_offset)
+	# A orbe assenta na palma: o centro fica 9 píxeis acima da mão livre.
+	var orb_pos: Vector2 = target.position + ((sheets.mao_livre_sem if bare else sheets.mao_livre)[direction][frame] + Vector2(0, -9)) * scale_to_cell
+	if outfit.orb:
+		_draw_painted_glow("offhand", outfit.off, gear, Rect2(orb_pos, Vector2.ZERO), Vector2.ZERO, scale_to_cell, canvas_offset)
+	if outfit.orb and direction == 1:
+		_draw_painted_orb(outfit.off, orb_pos, scale_to_cell)
+	var quiver_behind: bool = outfit.quiver and bare and direction != 1
+	if quiver_behind:
+		draw_texture_rect_region(_heroina_texture(sheets.aljavas[outfit.off]), quiver_target, source)
+	var weapon_sheet: Texture2D = _heroina_texture(sheets.armas[weapon][2 if bare else 1]) if weapon != "" else null
+	# De perfil, sem armadura, o corpo tapa o braço de baixo do arco (com armadura a arte já vem assim).
+	var weapon_behind: bool = (bare and direction >= 2) if archer else sheets.cajado_atras[direction]
+	if weapon_sheet != null and weapon_behind:
+		draw_texture_rect_region(weapon_sheet, weapon_target, source)
+	var body := _heroina_texture(outfit.body)
+	draw_texture_rect_region(body, target, source)
+	if not bare:
+		_draw_armor_sheen(body, target, source, outfit.armor, gear)
+	if outfit.quiver and not quiver_behind:
+		draw_texture_rect_region(_heroina_texture(sheets.aljavas[outfit.off]), quiver_target, source)
+	if weapon_sheet != null and not weapon_behind:
+		draw_texture_rect_region(weapon_sheet, weapon_target, source)
+	if not bare and not archer:
+		draw_texture_rect_region(_heroina_texture(sheets.punho), target, source)
+	elif bare and weapon != "":
+		draw_texture_rect_region(_heroina_texture(sheets.punho_sem[outfit["class"]]), weapon_target if archer else target, source)
+	if outfit.orb and direction != 1:
+		_draw_painted_orb(outfit.off, orb_pos, scale_to_cell)
+
+
+func _draw_painted_glow(slot: String, item: String, gear: Dictionary, target: Rect2, center: Vector2,
+		scale_to_cell: Vector2, canvas_offset: Vector2) -> void:
+	var glow := _item_glow(slot, item, gear)
+	if glow.a <= 0.0:
+		return
+	draw_set_transform(target.position + center * scale_to_cell + canvas_offset, 0.0, scale_to_cell)
+	var tint := Color.from_hsv(glow.h, minf(1.0, glow.s * 1.45), glow.v)
+	for radius in [16.0, 11.0, 6.0]:       # halo suave em vez de um disco liso
+		draw_circle(Vector2.ZERO, radius, Color(tint, glow.a * 0.4))
+	draw_set_transform(canvas_offset)
+
+
+func _draw_painted_orb(item: String, center: Vector2, scale_to_cell: Vector2) -> void:
+	draw_texture_rect(_heroina_texture(HeroTrajes.ORBES[item]), Rect2(center - Vector2(12, 12) * scale_to_cell, Vector2(24, 24) * scale_to_cell), false)
+
+
+func _equipped_name(equipment: Dictionary, slot: String) -> String:
+	var value: Variant = equipment.get(slot)
+	return value if value is String else ""
+
+
+func _draw_armor_sheen(worn: Texture2D, target: Rect2, source: Rect2, armor_name: Variant, gear: Dictionary) -> void:
+	var equipped_armor: Dictionary = gear.get("armor", {})
+	if equipped_armor.get("name", "") != armor_name:
+		return
+	var sheen := Color.TRANSPARENT
+	match str(equipped_armor.get("enchant", "")):
+		"Furia": sheen = Color(1.0, 0.80, 0.68)
+		"Protecao": sheen = Color(0.78, 0.91, 1.0)
+		"Runico": sheen = Color(0.91, 0.82, 1.0)
+	if sheen.a > 0.0:
+		sheen.a = 0.14 + 0.08 * sin(animation_time * 7.0)
+		draw_texture_rect_region(worn, target, source, sheen)
+
+
+func _item_glow(slot: String, item: String, gear: Dictionary) -> Color:
+	var entry: Dictionary = gear.get(slot, {})
+	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""
+	var glow := Color.TRANSPARENT
+	match enchant:
+		"Furia": glow = Color("ff8853")
+		"Protecao": glow = Color("75c7ff")
+		"Runico": glow = Color("c49aff")
+	if slot == "weapon" and glow.a == 0.0:
+		match item:
+			"Lamina real de Valedouro": glow = Color("ffd36a")
+			"Espada ancestral": glow = Color("b88aff")
+			"Espada de aco do Guardiao": glow = Color("7de7ff")
+	if glow.a > 0.0:
+		glow.a = 0.22 + 0.1 * sin(animation_time * 7.0)
+	return glow
+
 
 func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anchor: Vector2,
 		item_scale: Vector2, angle: float, canvas_offset: Vector2) -> void:
@@ -4367,20 +4212,8 @@ func _draw_hero_item(slot: String, equipment: Dictionary, gear: Dictionary, anch
 	elif item.begins_with("Orbe"):
 		bounds = Rect2(-12,-12,24,24)
 	draw_set_transform(anchor + canvas_offset, angle, item_scale)
-	var entry: Dictionary = gear.get(slot, {})
-	var enchant: String = entry.get("enchant", "") if entry.get("name", "") == item else ""
-	var glow := Color.TRANSPARENT
-	match enchant:
-		"Furia": glow = Color("ff8853")
-		"Protecao": glow = Color("75c7ff")
-		"Runico": glow = Color("c49aff")
-	if slot == "weapon" and glow.a == 0.0:
-		match item:
-			"Lamina real de Valedouro": glow = Color("ffd36a")
-			"Espada ancestral": glow = Color("b88aff")
-			"Espada de aco do Guardiao": glow = Color("7de7ff")
+	var glow := _item_glow(slot, item, gear)
 	if glow.a > 0.0:
-		glow.a = 0.22 + 0.1 * sin(animation_time * 7.0)
 		draw_circle(bounds.get_center(), 15.0, glow)
 	draw_texture_rect(texture, bounds, false)
 	draw_set_transform(canvas_offset)

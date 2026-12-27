@@ -14,7 +14,7 @@ const DESIGNS := {
 	"Armadura do Sino Partido": ["royal", "8a3a68", "f5ca68", "dc8c56", "bell"],
 	"Armadura do Bastião": ["plate", "3d5fae", "fcc63a", "e49428", "diamond"],
 	"Couraca da Guarda": ["plate", "515485", "f8d479", "b07f59", "shield"],
-	"Colete do Explorador": ["jerkin", "a9542f", "f4c27a", "69392a", "straps"],
+	"Colete do Explorador": ["jerkin", "c05c34", "f4c27a", "69392a", "straps"],
 	"Colete do Batedor": ["scout", "8a4e36", "fbe6b8", "e8aa6f", "buckle"],
 	"Colete da Sombra Verde": ["hood", "6a6a1c", "d1ba45", "69472d", "leaf"],
 	"Colete do Sino Partido": ["hood", "913a94", "efbd60", "bd647e", "bell"],

@@ -10,8 +10,10 @@ class Studio:
 			super._draw()
 			return
 		draw_rect(Rect2(0, 0, 960, 640), Color("2b3d33"))
+		hud.begin_frame()
 		_draw_hud()
-		_draw_hotbar()
+		hud.draw_status(self)
+		hud.draw_hotbar(self)
 		_draw_quest_tracker()
 
 func _initialize():
