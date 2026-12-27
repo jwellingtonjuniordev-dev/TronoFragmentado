@@ -473,7 +473,7 @@ func bank_sides(g) -> Array:
 		var stacks: Dictionary = g.profile.get(sources[side][0], {})
 		for item in stacks:
 			var loose: int = g._loose_amount(str(item), int(stacks[item]), g.profile.get(sources[side][1], []))
-			if not g.EQUIPMENT_RARITY.has(str(item)) and loose > 0 and not (side == 0 and str(item) == "Selo das Ruinas"):
+			if loose > 0 and not (side == 0 and str(item) == "Selo das Ruinas"):
 				sides[side].append({"name": str(item), "amount": loose, "id": ""})
 		for gear in g.profile.get(sources[side][1], []):
 			if gear is Dictionary:

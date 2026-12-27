@@ -33,6 +33,19 @@ def client_class(item):
     return 'Guerreiro'
 
 
+def client_compare():
+    block = GD[GD.index('const EQUIPMENT_COMPARE := {'):]
+    block = block[:block.index('\n}')]
+    rows = re.findall(r'"([^"]+)":\s*\{\s*"slot":\s*"(\w+)",\s*"attack":\s*(\d+),\s*"defense":\s*(\d+)', block)
+    return {name: (slot, int(atk), int(dfn)) for name, slot, atk, dfn in rows}
+
+
+def client_dict(const, value):
+    block = GD[GD.index('const %s := {' % const):]
+    block = block[:block.index('}')]
+    return re.findall(r'"([^"]+)":\s*(%s)' % value, block)
+
+
 class ItemAudit(unittest.TestCase):
     def test_every_equippable_has_icon(self):
         icons = client_icons()
@@ -55,6 +68,33 @@ class ItemAudit(unittest.TestCase):
                 self.assertEqual(int(price), info['price'])
                 self.assertEqual(int(atk), info.get('attack', 0))
                 self.assertEqual(int(dfn), info.get('defense', 0))
+
+    def test_client_comparison_table_matches_server(self):
+        # Um item equipável em falta aqui conta 0 na comparação e mostra um ganho falso.
+        compare = client_compare()
+        for name, info in game.ITEMS.items():
+            with self.subTest(item=name):
+                self.assertIn(name, compare)
+                slot, atk, dfn = compare[name]
+                self.assertEqual(slot, info['slot'])
+                self.assertEqual(atk, info.get('attack', 0))
+                self.assertEqual(dfn, info.get('defense', 0))
+
+    def test_client_level_and_class_requirements_match_server(self):
+        levels = {k: int(v) for k, v in client_dict('EQUIPMENT_LEVEL_REQUIREMENTS', r'\d+')}
+        self.assertEqual(levels, game.EQUIPMENT_LEVEL_REQUIREMENTS)
+        classes = {k: v.strip('"') for k, v in client_dict('EQUIPMENT_REQUIRED_CLASS', r'"[^"]*"')}
+        self.assertEqual(set(classes), set(levels))
+        for name, cls in classes.items():
+            with self.subTest(item=name):
+                self.assertEqual(cls, game.CLASS_EXCLUSIVE_ITEMS[name])
+
+    def test_shop_items_have_rarity(self):
+        block = GD[GD.index('const EQUIPMENT_RARITY := {'):]
+        rarity = dict(re.findall(r'"([^"]+)":\s*"([^"]+)"', block[:block.index('\n}')]))
+        for name, *_ in client_shop():
+            with self.subTest(item=name):
+                self.assertIn(name, rarity)
 
     def test_every_class_has_something_to_buy_in_each_slot(self):
         stock = [n for n, *_ in client_shop()]

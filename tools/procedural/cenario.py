@@ -17,6 +17,7 @@ Gera (caminho relativo a client/assets/procedural):
   visual063/forest_ground.png  960×640 — relva da floresta + trilho de terra. A relva usa a fórmula de
       tools/arte_texto/terreno.py em coordenadas do MUNDO (+960, +640): os primeiros 40 px mantêm os
       valores da cidade para emendar com ela, depois fica mais lisa e escurece para o interior.
+  visual110/tree_{oak,autumn,blossom,pine}.png — as 4 árvores, em tools/procedural/arvores.py.
 
 Dependências: o chão LÊ três PNG originais de client/assets — visual063/forest_ground.png (máscara do
 trilho; server/main.py FOREST_TRAIL depende dela), visual110/terrain_1.png e visual110/terrain_2.png
@@ -92,14 +93,14 @@ def _viz(mask, dx, dy, fora=False):
 
 # =========================================================================== sprites (caixas da tira)
 class Caixa:
-    """Caixa w×75 da tira; X, Y = coordenadas de ECRÃ (tw×th) do centro de cada píxel da caixa."""
+    """Caixa w×alt (75 na tira); X, Y = coordenadas de ECRÃ (tw×th) do centro de cada píxel da caixa."""
 
-    def __init__(self, w, tw, th):
+    def __init__(self, w, tw, th, alt=STRIP_H):
         self.w = w
-        yy, xx = np.mgrid[0:STRIP_H, 0:w]
+        yy, xx = np.mgrid[0:alt, 0:w]
         self.xx, self.yy = xx, yy
-        self.X, self.Y = (xx + 0.5) * tw / w, (yy + 0.5) * th / STRIP_H
-        self.img = np.zeros((STRIP_H, w, 4), dtype=np.uint8)
+        self.X, self.Y = (xx + 0.5) * tw / w, (yy + 0.5) * th / alt
+        self.img = np.zeros((alt, w, 4), dtype=np.uint8)
 
     def pintar(self, m, cor):
         self.img[m] = tuple(cor) + (255,)
@@ -469,8 +470,10 @@ def chao_floresta():
 # =========================================================================== saída para gerar.py
 def gerar_cenario():
     """{caminho relativo a client/assets/procedural → array RGBA uint8}."""
+    from . import arvores               # aqui para não haver importação circular (arvores usa Caixa e h)
     chao, _ = chao_floresta()
     return {
         'visual110/decor_reference_strip.png': tira_decoracao(),
         'visual063/forest_ground.png': chao,
+        **arvores.gerar_arvores(),
     }

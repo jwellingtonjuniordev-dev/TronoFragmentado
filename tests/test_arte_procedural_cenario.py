@@ -50,9 +50,9 @@ class FrameworkCenario(unittest.TestCase):
 
 # --------------------------------------------------------------------------- prévia do cenário
 try:
-    from tools.procedural import cenario
+    from tools.procedural import arvores, cenario
 except ImportError:  # pragma: no cover
-    cenario = None
+    cenario = arvores = None
 
 ASSETS = RAIZ / 'client' / 'assets'
 CAIXAS = [(0, 63, 70), (63, 58, 68), (121, 58, 70), (179, 53, 66), (232, 63, 66)]   # x, largura, base do original
@@ -129,9 +129,11 @@ class CenarioPrevia(unittest.TestCase):
         cls.tira = cls.saidas['visual110/decor_reference_strip.png']
         cls.chao = cls.saidas['visual063/forest_ground.png']
 
-    def test_grupo_cenario_gera_os_dois_png(self):
+    def test_grupo_cenario_gera_os_seis_png(self):
         s, _ = gerar.GRUPOS['cenario']()
-        self.assertEqual(sorted(s), ['visual063/forest_ground.png', 'visual110/decor_reference_strip.png'])
+        self.assertEqual(sorted(s), ['visual063/forest_ground.png', 'visual110/decor_reference_strip.png',
+                                     'visual110/tree_autumn.png', 'visual110/tree_blossom.png',
+                                     'visual110/tree_oak.png', 'visual110/tree_pine.png'])
 
     def test_tamanhos_iguais_aos_originais(self):
         for k, arr in self.saidas.items():
@@ -311,6 +313,70 @@ class CenarioPrevia(unittest.TestCase):
     def test_referencia_so_tem_cenario(self):
         ref = gerar.ler_referencia()
         self.assertEqual(sorted(ref), sorted(self.saidas))
+
+
+# árvore → (largura, altura), centro da última linha opaca do original (alfa > 127)
+ARVORES = {'oak': ((100, 105), 51.0), 'autumn': ((87, 110), 38.5), 'blossom': ((89, 110), 40.0), 'pine': ((74, 110), 39.5)}
+
+
+@unittest.skipIf(gerar is None or cenario is None, MOTIVO)
+class ArvoresProcedurais(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.saidas = {k.split('tree_')[1][:-4]: v for k, v in arvores.gerar_arvores().items()}
+
+    def test_quatro_arvores_com_tamanho_e_modo_do_original(self):
+        self.assertEqual(sorted(self.saidas), sorted(ARVORES))
+        for n, ((w, alt), _) in ARVORES.items():
+            with Image.open(ASSETS / 'visual110' / ('tree_%s.png' % n)) as orig:
+                self.assertEqual(orig.size, (w, alt), n)
+            self.assertEqual(self.saidas[n].shape, (alt, w, 4), n)
+            self.assertEqual(self.saidas[n].dtype, np.uint8, n)
+            with Image.open(gerar.DESTINO / 'visual110' / ('tree_%s.png' % n)) as im:
+                self.assertEqual((im.size, im.mode), ((w, alt), 'RGBA'), n)
+
+    def test_alfa_duro_e_cores(self):
+        for n, a in self.saidas.items():
+            self.assertTrue(np.isin(a[..., 3], (0, 255)).all(), n)
+            self.assertLessEqual(len(np.unique(a[a[..., 3] > 0][:, :3], axis=0)), 64, n)
+
+    def test_contorno_nao_e_cortado_pela_borda(self):
+        for n, a in self.saidas.items():
+            for lado in (a[:, 0], a[:, -1], a[0], a[-1]):
+                cores = lado[lado[:, 3] > 0][:, :3]
+                self.assertTrue((cores == arvores.CONTORNO[n]).all(), n)
+
+    def test_tronco_na_ultima_linha_e_centrado(self):
+        for n, a in self.saidas.items():
+            (w, _), centro_orig = ARVORES[n]
+            with Image.open(ASSETS / 'visual110' / ('tree_%s.png' % n)) as im:
+                op = np.array(im.convert('RGBA'))[..., 3] > 127
+            xs = np.nonzero(op[np.nonzero(op.any(axis=1))[0][-1]])[0]
+            self.assertEqual((xs[0] + xs[-1]) / 2, centro_orig, 'o original mudou: ' + n)
+            xs = np.nonzero(a[-1, :, 3])[0]
+            self.assertTrue(len(xs), 'nada na última linha: ' + n)
+            centro = (xs[0] + xs[-1]) / 2
+            self.assertLessEqual(abs(centro - centro_orig), 3.0, n)
+            self.assertLessEqual(abs(centro - (w - 1) / 2) * 82 / w, 3.0, 'afastado do ponto do mundo: ' + n)
+            # pé no ecrã ≈ diâmetro da colisão (raio 13 px): nem estaca nem parede
+            pe = np.nonzero((a[-12:, :, 3] > 0).any(axis=0))[0]
+            largura = (pe[-1] - pe[0] + 1) * 82 / w
+            self.assertTrue(20 <= largura <= 38, '%s: pé com %.1f px' % (n, largura))
+
+    def test_reamostragem_como_no_jogo(self):
+        # (largura, altura, limiar), em 5×5 fases da câmara: a silhueta mantém o rebordo escuro. 82×94 no mundo;
+        # expedition.gd: 74×98, orla h×0,78 (h = 90..158) e bosques h×0,82 (h = 64..111). Reduzido, o contorno
+        # de 1 px perde-se em parte (medido a 52,5×64: pior 0,529), daí o limiar menor nas árvores pequenas
+        for n, a in self.saidas.items():
+            escuro = [arvores.CONTORNO[n]]
+            for tw, th, limiar in ((82, 94, 0.70), (74, 98, 0.70), (123.2, 158, 0.95), (70.2, 90, 0.65),
+                                   (73.8, 90, 0.65), (52.5, 64, 0.50)):
+                fr = [buracos_contorno(amostrar(a, tw, th, i / 5, j / 5), escuro)[0] for i in range(5) for j in range(5)]
+                self.assertGreaterEqual(min(fr), limiar, '%s %s: pior %.3f, mediana %.3f' % (n, (tw, th), min(fr), np.median(fr)))
+        # sem deslocação, a redução devolve as cores da grelha lógica: nenhuma cor se perde
+        for n, a in self.saidas.items():
+            r = amostrar(a, 82, 94, 0.0, 0.0)
+            self.assertEqual(len(np.unique(r[r[..., 3] > 0], axis=0)), len(np.unique(a[a[..., 3] > 0], axis=0)), n)
 
 
 if __name__ == '__main__':

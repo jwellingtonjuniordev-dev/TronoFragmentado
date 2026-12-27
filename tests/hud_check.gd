@@ -6,6 +6,16 @@ extends SceneTree
 class Studio:
 	extends "res://scripts/main.gd"
 	var sent: Array = []
+	# probe: item cuja comparação por nome é desenhada; texts: tudo o que os cartões escreveram.
+	var probe := ""
+	var texts: Array = []
+	func _draw() -> void:
+		super()
+		if probe != "":
+			_draw_equipment_comparison(probe, Vector2(10, 60))
+	func _draw_panel_text(pos: Vector2, content: String, color: Color, size: int, width: float = -1.0) -> void:
+		texts.append(content)
+		super(pos, content, color, size, width)
 	func _send_packet(packet: Dictionary) -> void:
 		sent.append(packet)
 	func _send_action(kind: String, item: String = "") -> void:
@@ -298,6 +308,55 @@ func run():
 	check(g.inventory_page == 1 and hits("item").size() > 0, "roda muda de página")
 	check(g._paged_panel_page_count() == 2, "setas e roda contam as mesmas páginas")
 	g.profile.gear_bag = sample().gear_bag
+
+	# Ganho falso: um item da loja equipado conta na comparação, com o +N e o encanto.
+	var backup: Dictionary = g.profile.duplicate(true)
+	g.show_inventory = false
+	g.profile.equipment = {"weapon":"Arco composto", "armor":"Colete do Patrulheiro"}
+	g.profile.gear_equipped = {"weapon":{"level":2, "enchant":"Furia"}, "armor":{"level":0}}
+	for case in [["Arco longo de teixo", "Equipado: Arco composto +2", "ATQ atual: 31     Novo: 33", "Variacao: +2 ATQ"],
+			["Colete do Explorador", "Equipado: Colete do Patrulheiro", "DEF atual: 26     Novo: 9", "Variacao: -17 DEF"]]:
+		g.probe = case[0]
+		g.texts.clear()
+		g.queue_redraw()
+		await frames()
+		for wanted in case.slice(1):
+			check(wanted in g.texts, "comparação de %s sem '%s': %s" % [case[0], wanted, g.texts.slice(0, 12)])
+	# Nível exigido à vista, encanto perdido e Conjunto do Sino (o que o servidor vai mesmo somar).
+	for case in [["Arco longo de teixo", {"weapon":"Arco composto"}, "Runico", ["Nivel 20", "Variacao: +4 ATQ   -5 DEF"]],
+			["Arco longo de teixo", {"weapon":"Arco do Sino Partido", "offhand":"Aljava do Sino Partido", "armor":"Colete do Sino Partido"}, "", ["Variacao: -14 ATQ", "Conjunto do Sino: 3/3 -> 2/3  (+8 DEF)"]],
+			["Colete de cacador", {"armor":"Colete do Sino Partido", "weapon":"Arco do Sino Partido"}, "", ["Variacao: -25 DEF", "Conjunto do Sino: 2/3 -> 1/3"]]]:
+		g.profile.equipment = case[1]
+		g.profile.gear_equipped = {"weapon":{"level":0, "enchant":case[2]}}
+		g.probe = case[0]
+		g.texts.clear()
+		g.queue_redraw()
+		await frames()
+		for wanted in case[3]:
+			check(wanted in g.texts, "cartão de %s sem '%s': %s" % [case[0], wanted, g.texts])
+	g.profile.equipment = {"weapon":"Arco composto", "armor":"Colete do Patrulheiro"}
+	g.profile.gear_equipped = {"weapon":{"level":2, "enchant":"Furia"}, "armor":{"level":0}}
+	g.probe = ""
+	g.show_inventory = true
+	g.inventory_page = 0
+	g.profile.gear_bag = [{"id":"n1", "name":"Arco longo de teixo", "level":0, "enchant":""}]
+	await frames()
+	g.texts.clear()
+	await move(center(hits("item").filter(func(h): return h.gear_id == "n1")))
+	for wanted in ["INSPECIONAR: Arco longo de teixo +0", "Equipado: Arco composto +2", "Variacao: +2 ATQ"]:
+		check(wanted in g.texts, "peça nova da loja sem '%s'" % wanted)
+	await shot("11_comparacao_item_da_loja")
+	g.show_inventory = false
+	# Unidade sem peça (save antigo): continua visível na mochila e no baú.
+	g.profile.inventory = {"Cajado de cristal":1}
+	g.profile.gear_bag = []
+	g.profile.bank_items = {"Orbe de vidro":1}
+	g.profile.bank_gear = []
+	check(g._inventory_entries().size() == 1, "unidade sem peça visível na mochila")
+	var sides: Array = g.hud.bank_sides(g)
+	check(sides[0].size() == 1 and sides[1].size() == 1, "unidade sem peça visível no armazém: %s" % [sides])
+	g.profile = backup
+	g.show_inventory = true
 
 	# Outras classes.
 	for cls in ["Guerreiro", "Mago"]:

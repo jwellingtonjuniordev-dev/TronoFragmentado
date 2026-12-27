@@ -14,8 +14,8 @@ Escreve em client/assets/procedural/<caminho relativo do original que substitui>
 --verificar só verifica (não grava nada): gera tudo duas vezes, confirma que cada PNG é idêntico byte a byte
     (SHA-256) e compara o SHA dos píxeis RGBA crus com tools/procedural/sha_referencia.json.
 --atualizar-referencia regrava sha_referencia.json com os píxeis atuais (só depois de rever a arte).
-O grupo 'cenario' (tools/procedural/cenario.py) gera visual110/decor_reference_strip.png e
-visual063/forest_ground.png. O chão lê três PNG originais de client/assets: visual063/forest_ground.png
+O grupo 'cenario' (tools/procedural/cenario.py) gera visual110/decor_reference_strip.png,
+visual063/forest_ground.png e as 4 árvores visual110/tree_*.png (tools/procedural/arvores.py). O chão lê três PNG originais de client/assets: visual063/forest_ground.png
 (máscara do trilho), visual110/terrain_1.png e visual110/terrain_2.png (costura com a cidade).
 Um grupo sem geradores termina com sucesso sem gravar nada.
 """

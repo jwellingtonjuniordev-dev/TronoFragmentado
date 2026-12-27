@@ -1,11 +1,11 @@
 extends RefCounted
 
 # Interruptor da arte procedural (docs/ARTE_PROCEDURAL.md).
-# Liga-se por uma de três vias, por esta ordem de prioridade:
+# O cenário novo é o PADRÃO desde 27/12/2026. Só o valor "original" o desliga, por esta ordem de prioridade:
 #   1. variável de ambiente TRONO_ARTE (procedural / original) — ganha sempre, nos dois sentidos;
-#   2. argumento de linha de comando do utilizador: godot ... -- --arte=procedural;
-#   3. user://opcoes.cfg com arte=procedural (secção [opcoes] ou sem secção).
-# Ligada, tex() devolve res://assets/procedural/<nome>.png quando existe e tem o tamanho do original;
+#   2. argumento de linha de comando do utilizador: godot ... -- --arte=original;
+#   3. user://opcoes.cfg com arte=original (secção [opcoes] ou sem secção).
+# Ligada (padrão), tex() devolve res://assets/procedural/<nome>.png quando existe e tem o tamanho do original;
 # desligada, devolve sempre o original — o jogo fica igual ao de antes.
 # Diretriz: só o CENÁRIO (mapas/tiles) usa arte procedural; personagens, NPCs e itens ficam na arte 2D
 # original. As funções rig(), trocar() e icones() da fase de personagens estão arquivadas em
@@ -19,7 +19,7 @@ static var _ativa: int = -1   # -1 = ainda por decidir; 0/1 depois da primeira c
 
 static func ativa() -> bool:
 	if _ativa < 0:
-		_ativa = 1 if _modo() == "procedural" else 0
+		_ativa = 0 if _modo() == "original" else 1
 	return _ativa == 1
 
 

@@ -136,7 +136,7 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 
 # Forest area is rendered in world coordinates, behind all actors.
 const ProceduralArt := preload("res://scripts/procedural_art.gd")
-# Arte procedural só para o cenário (TRONO_ARTE=procedural, ver docs/ARTE_PROCEDURAL.md); sem isso fica o original.
+# Arte procedural só para o cenário (padrão; TRONO_ARTE=original volta à antiga, ver docs/ARTE_PROCEDURAL.md).
 var forest_ground: Texture2D = ProceduralArt.tex("visual063/forest_ground", preload("res://assets/visual063/forest_ground.png"))
 var forest_ruins: Texture2D = preload("res://assets/visual063/ruins.png")
 # Peças de cenário em pixel art (tools/arte_texto/cenario.py): folhas de 8 quadros animados.
@@ -1138,10 +1138,10 @@ var visual_house_cottage: Texture2D = preload("res://assets/visual110/house_cott
 var visual_house_workshop: Texture2D = preload("res://assets/visual110/house_workshop.png")
 var visual_house_guild: Texture2D = preload("res://assets/visual110/house_guild.png")
 var visual_house_townhall: Texture2D = preload("res://assets/visual110/house_townhall.png")
-var visual_tree_oak: Texture2D = preload("res://assets/visual110/tree_oak.png")
-var visual_tree_autumn: Texture2D = preload("res://assets/visual110/tree_autumn.png")
-var visual_tree_blossom: Texture2D = preload("res://assets/visual110/tree_blossom.png")
-var visual_tree_pine: Texture2D = preload("res://assets/visual110/tree_pine.png")
+var visual_tree_oak: Texture2D = ProceduralArt.tex("visual110/tree_oak", preload("res://assets/visual110/tree_oak.png"))
+var visual_tree_autumn: Texture2D = ProceduralArt.tex("visual110/tree_autumn", preload("res://assets/visual110/tree_autumn.png"))
+var visual_tree_blossom: Texture2D = ProceduralArt.tex("visual110/tree_blossom", preload("res://assets/visual110/tree_blossom.png"))
+var visual_tree_pine: Texture2D = ProceduralArt.tex("visual110/tree_pine", preload("res://assets/visual110/tree_pine.png"))
 
 
 
@@ -1299,7 +1299,7 @@ func _inventory_entries() -> Array:
 	var items: Dictionary = profile.get("inventory", {})
 	for item in items:
 		var loose := _loose_amount(str(item), int(items[item]), profile.get("gear_bag", []))
-		if loose > 0 and not EQUIPMENT_RARITY.has(str(item)):
+		if loose > 0:
 			entries.append({"name":str(item), "amount":loose, "id":"", "level":0, "enchant":""})
 	for gear_value in profile.get("gear_bag", []):
 		if gear_value is Dictionary:
@@ -1922,8 +1922,9 @@ func _item_description(item: String) -> String:
 
 
 # Apenas dados de apresentacao; o servidor continua a ser autoritativo.
-const EQUIPMENT_LEVEL_REQUIREMENTS := {"Lamina da Aurora de Valedouro": 40, "Arco da Bruma Antiga": 40, "Cajado do Firmamento": 40, "Armadura do Bastião": 60, "Colete da Sombra Verde": 60, "Manto das Estrelas": 60, "Arco do Aprendiz": 1, "Colete do Explorador": 1, "Cajado do Aprendiz": 1, "Veste do Aprendiz": 1, "Espada da Guarda de Valedouro": 20, "Arco do Vigia Runico": 20, "Cajado do Eco Runico": 20, "Couraca da Guarda": 20, "Colete do Batedor": 20, "Manto do Eco": 20}
-const EQUIPMENT_REQUIRED_CLASS := {"Lamina da Aurora de Valedouro": "Guerreiro", "Arco da Bruma Antiga": "Arqueiro", "Cajado do Firmamento": "Mago", "Armadura do Bastião": "Guerreiro", "Colete da Sombra Verde": "Arqueiro", "Manto das Estrelas": "Mago", "Arco do Aprendiz": "Arqueiro", "Colete do Explorador": "Arqueiro", "Cajado do Aprendiz": "Mago", "Veste do Aprendiz": "Mago", "Espada da Guarda de Valedouro": "Guerreiro", "Arco do Vigia Runico": "Arqueiro", "Cajado do Eco Runico": "Mago", "Couraca da Guarda": "Guerreiro", "Colete do Batedor": "Arqueiro", "Manto do Eco": "Mago"}
+const EQUIPMENT_LEVEL_REQUIREMENTS := {"Lamina da Aurora de Valedouro": 40, "Arco da Bruma Antiga": 40, "Cajado do Firmamento": 40, "Armadura do Bastião": 60, "Colete da Sombra Verde": 60, "Manto das Estrelas": 60, "Arco do Aprendiz": 1, "Colete do Explorador": 1, "Cajado do Aprendiz": 1, "Veste do Aprendiz": 1, "Espada da Guarda de Valedouro": 20, "Arco do Vigia Runico": 20, "Cajado do Eco Runico": 20, "Couraca da Guarda": 20, "Colete do Batedor": 20, "Manto do Eco": 20, "Arco de cacador": 5, "Arco composto": 12, "Arco longo de teixo": 20, "Colete de cacador": 5, "Colete de couro batido": 12, "Colete do Patrulheiro": 20, "Aljava de couro": 5, "Aljava reforcada": 12, "Cajado de carvalho": 5, "Cajado de cristal": 12, "Cajado do Arquimago": 20, "Veste de seda": 5, "Manto do Conjurador": 12, "Manto do Arquimago": 20, "Orbe de vidro": 5, "Orbe do Vidente": 12}
+const EQUIPMENT_REQUIRED_CLASS := {"Lamina da Aurora de Valedouro": "Guerreiro", "Arco da Bruma Antiga": "Arqueiro", "Cajado do Firmamento": "Mago", "Armadura do Bastião": "Guerreiro", "Colete da Sombra Verde": "Arqueiro", "Manto das Estrelas": "Mago", "Arco do Aprendiz": "Arqueiro", "Colete do Explorador": "Arqueiro", "Cajado do Aprendiz": "Mago", "Veste do Aprendiz": "Mago", "Espada da Guarda de Valedouro": "Guerreiro", "Arco do Vigia Runico": "Arqueiro", "Cajado do Eco Runico": "Mago", "Couraca da Guarda": "Guerreiro", "Colete do Batedor": "Arqueiro", "Manto do Eco": "Mago", "Arco de cacador": "Arqueiro", "Arco composto": "Arqueiro", "Arco longo de teixo": "Arqueiro", "Colete de cacador": "Arqueiro", "Colete de couro batido": "Arqueiro", "Colete do Patrulheiro": "Arqueiro", "Aljava de couro": "Arqueiro", "Aljava reforcada": "Arqueiro", "Cajado de carvalho": "Mago", "Cajado de cristal": "Mago", "Cajado do Arquimago": "Mago", "Veste de seda": "Mago", "Manto do Conjurador": "Mago", "Manto do Arquimago": "Mago", "Orbe de vidro": "Mago", "Orbe do Vidente": "Mago"}
+const ENCHANT_BONUS := {"Furia":{"attack":3,"defense":0}, "Protecao":{"attack":0,"defense":3}, "Runico":{"attack":5,"defense":5}}
 const EQUIPMENT_COMPARE := {
 	"Arco do Sino Partido": {"slot":"weapon", "attack":35, "defense":0, "price":0},
 	"Aljava do Sino Partido": {"slot":"offhand", "attack":0, "defense":20, "price":0},
@@ -1974,6 +1975,24 @@ const EQUIPMENT_COMPARE := {
 	"Escudo do Sino Partido": {"slot":"offhand", "attack":0, "defense":20, "price":0},
 	"Armadura do Sino Partido": {"slot":"armor", "attack":0, "defense":30, "price":0},
 	"Lamina da Vigilia Runica": {"slot":"weapon", "attack":30, "defense":0, "price":0},
+
+	# Loja de Arqueiro e Mago (NEW_CASTER_RANGER_GEAR no servidor).
+	"Arco de cacador": {"slot":"weapon", "attack":15, "defense":0, "price":380},
+	"Arco composto": {"slot":"weapon", "attack":24, "defense":0, "price":900},
+	"Arco longo de teixo": {"slot":"weapon", "attack":33, "defense":0, "price":1700},
+	"Colete de cacador": {"slot":"armor", "attack":0, "defense":13, "price":480},
+	"Colete de couro batido": {"slot":"armor", "attack":0, "defense":19, "price":1050},
+	"Colete do Patrulheiro": {"slot":"armor", "attack":0, "defense":26, "price":2000},
+	"Aljava de couro": {"slot":"offhand", "attack":0, "defense":6, "price":300},
+	"Aljava reforcada": {"slot":"offhand", "attack":0, "defense":12, "price":900},
+	"Cajado de carvalho": {"slot":"weapon", "attack":16, "defense":0, "price":380},
+	"Cajado de cristal": {"slot":"weapon", "attack":25, "defense":0, "price":900},
+	"Cajado do Arquimago": {"slot":"weapon", "attack":34, "defense":0, "price":1700},
+	"Veste de seda": {"slot":"armor", "attack":0, "defense":10, "price":450},
+	"Manto do Conjurador": {"slot":"armor", "attack":0, "defense":16, "price":1000},
+	"Manto do Arquimago": {"slot":"armor", "attack":0, "defense":23, "price":1900},
+	"Orbe de vidro": {"slot":"offhand", "attack":0, "defense":6, "price":300},
+	"Orbe do Vidente": {"slot":"offhand", "attack":0, "defense":12, "price":900},
 }
 
 # Raridade e uma classificacao visual fixa dos equipamentos existentes.
@@ -2010,7 +2029,23 @@ const EQUIPMENT_RARITY := {
 	"Escudo do saqueador":"Raro", "Espada do saqueador":"Raro", "Lamina da Vigilia Runica":"Raro", "Espada de aco do Guardiao":"Raro",
 	"Escudo reforcado de aco":"Raro", "Armadura de placas reais":"Epico", "Escudo da muralha":"Epico",
 	"Espada ancestral":"Epico", "Lamina real de Valedouro":"Lendario", "Armadura do trono":"Lendario",
-	"Lamina do Sino Partido":"Raro", "Escudo do Sino Partido":"Raro", "Armadura do Sino Partido":"Raro"
+	"Lamina do Sino Partido":"Raro", "Escudo do Sino Partido":"Raro", "Armadura do Sino Partido":"Raro",
+	"Arco de cacador":"Incomum",
+	"Arco composto":"Raro",
+	"Arco longo de teixo":"Epico",
+	"Colete de cacador":"Incomum",
+	"Colete de couro batido":"Raro",
+	"Colete do Patrulheiro":"Epico",
+	"Aljava de couro":"Incomum",
+	"Aljava reforcada":"Raro",
+	"Cajado de carvalho":"Incomum",
+	"Cajado de cristal":"Raro",
+	"Cajado do Arquimago":"Epico",
+	"Veste de seda":"Incomum",
+	"Manto do Conjurador":"Raro",
+	"Manto do Arquimago":"Epico",
+	"Orbe de vidro":"Incomum",
+	"Orbe do Vidente":"Raro"
 }
 
 func _rarity_color(item: String) -> Color:
@@ -2021,6 +2056,85 @@ func _rarity_color(item: String) -> Color:
 		"Epico": return Color("c5a0f8")
 		"Lendario": return Color("f6c66d")
 	return Color("697969")
+
+# Atributo de uma peça como o servidor o soma: +2 por nível (só onde a peça tem valor) e o encanto.
+func _piece_stat(data: Dictionary, key: String, level: int, enchant: String) -> int:
+	var value: int = int(data.get(key, 0))
+	if value > 0:
+		value += level * 2
+	return value + int(ENCHANT_BONUS.get(enchant, {}).get(key, 0))
+
+# Efeito real de trocar a peça do slot por `name`: variação de ATQ e DEF, com o Conjunto do Sino.
+func _gear_change(name: String, level: int = 0, enchant: String = "") -> Dictionary:
+	var candidate: Dictionary = EQUIPMENT_COMPARE[name]
+	var slot: String = str(candidate["slot"])
+	var equipped: Dictionary = profile.get("equipment", {})
+	var current_name: String = str(equipped.get(slot, ""))
+	var current: Dictionary = EQUIPMENT_COMPARE.get(current_name, {})
+	var worn: Dictionary = profile.get("gear_equipped", {}).get(slot, {})
+	var worn_level: int = int(worn.get("level", 0)) if not current.is_empty() else 0
+	var worn_enchant: String = str(worn.get("enchant", "")) if not current.is_empty() else ""
+	var pieces: Array = Hud.SINO_SETS.get(str(profile.get("combat_class", "Guerreiro")), [])
+	var set_before := 0
+	var set_after := 0
+	for piece in pieces:
+		var wears := false
+		var will_wear: bool = str(piece) == name
+		for other_slot in equipped:
+			if str(equipped[other_slot]) == piece:
+				wears = true
+				if other_slot != slot:
+					will_wear = true
+		set_before += int(wears)
+		set_after += int(will_wear)
+	var change := {"current_name": current_name if not current.is_empty() else "", "current_level": worn_level,
+		"current_enchant": worn_enchant, "set_before": set_before, "set_after": set_after,
+		"main": "attack" if slot == "weapon" else "defense"}
+	for key in ["attack", "defense"]:
+		var old_value := _piece_stat(current, key, worn_level, worn_enchant)
+		var new_value := _piece_stat(candidate, key, level, enchant)
+		var bonus := 12 if key == "attack" else 8
+		var needed := 3 if key == "attack" else 2
+		change["old_" + key] = old_value
+		change["new_" + key] = new_value
+		change["diff_" + key] = new_value - old_value + bonus * (int(set_after >= needed) - int(set_before >= needed))
+	return change
+
+# Linha "Variacao": o atributo do slot e, se também mudar, o outro. Verde só se nada se perde.
+func _draw_gear_change(change: Dictionary, pos: Vector2) -> void:
+	var main: String = change["main"]
+	var other: String = "defense" if main == "attack" else "attack"
+	var names := {"attack": "ATQ", "defense": "DEF"}
+	var first: int = change["diff_" + main]
+	var second: int = change["diff_" + other]
+	var content := "Variacao: %+d %s" % [first, names[main]]
+	if second != 0:
+		content += "   %+d %s" % [second, names[other]]
+	var color := Color("d2d5ce")
+	if first >= 0 and second >= 0 and first + second > 0:
+		color = Color("85e5a3")
+	elif first <= 0 and second <= 0 and first + second < 0:
+		color = Color("f29a8d")
+	elif first != 0 or second != 0:
+		color = Color("e8c872")
+	_draw_panel_text(pos, content, color, 14)
+
+# Aviso antes de comprar ou equipar: nível exigido (vermelho se faltar) e classe de outro herói.
+func _draw_gear_requirement(name: String, pos: Vector2) -> void:
+	var needed: int = int(EQUIPMENT_LEVEL_REQUIREMENTS.get(name, 1))
+	var owner: String = _item_class(name)
+	if owner != "" and owner != str(profile.get("combat_class", "Guerreiro")):
+		_draw_panel_text(pos, "Exclusivo: " + owner, Color("f29a8d"), 11)
+	elif needed > 1:
+		_draw_panel_text(pos, "Nivel %d" % needed, Color("f29a8d") if int(profile.get("level", 1)) < needed else Color("b5d8bd"), 11)
+
+func _set_note(change: Dictionary) -> String:
+	var note := "Conjunto do Sino: %d/3 -> %d/3" % [change["set_before"], change["set_after"]]
+	if change["set_after"] >= 3:
+		note += "  (+8 DEF, +12 ATQ)"
+	elif change["set_after"] >= 2:
+		note += "  (+8 DEF)"
+	return note
 
 func _draw_individual_gear_comparison(gear_id: String, origin: Vector2) -> void:
 	var selected: Dictionary = {}
@@ -2033,82 +2147,50 @@ func _draw_individual_gear_comparison(gear_id: String, origin: Vector2) -> void:
 	var name: String = str(selected.get("name", ""))
 	if not EQUIPMENT_COMPARE.has(name):
 		return
-	var candidate: Dictionary = EQUIPMENT_COMPARE[name]
-	var slot: String = str(candidate.get("slot", ""))
-	var equipped_items: Dictionary = profile.get("equipment", {})
-	var equipped_gears: Dictionary = profile.get("gear_equipped", {})
-	var current_name: String = str(equipped_items.get(slot, ""))
-	var current: Dictionary = EQUIPMENT_COMPARE.get(current_name, {})
-	var current_gear: Dictionary = equipped_gears.get(slot, {})
-	var attribute: String = "attack" if slot == "weapon" else "defense"
-	var label: String = "ATQ" if slot == "weapon" else "DEF"
 	var level: int = int(selected.get("level", 0))
-	var current_level: int = int(current_gear.get("level", 0))
 	var enchant: String = str(selected.get("enchant", ""))
-	var current_enchant: String = str(current_gear.get("enchant", ""))
-	var enchant_bonus: Dictionary = {"Furia":{"attack":3,"defense":0}, "Protecao":{"attack":0,"defense":3}, "Runico":{"attack":5,"defense":5}}
-	var new_bonus: Dictionary = enchant_bonus.get(enchant, {})
-	var old_bonus: Dictionary = enchant_bonus.get(current_enchant, {})
-	var new_stat: int = int(candidate.get(attribute, 0)) + level * 2 + int(new_bonus.get(attribute, 0))
-	var old_stat: int = int(current.get(attribute, 0)) + current_level * 2 + int(old_bonus.get(attribute, 0))
-	var difference: int = new_stat - old_stat
+	var change := _gear_change(name, level, enchant)
+	var main: String = change["main"]
+	var label: String = "ATQ" if main == "attack" else "DEF"
+	var current_name: String = change["current_name"]
 	var area := Rect2(origin, Vector2(447, 174))
 	draw_rect(area, Color("14272b", 0.99))
 	draw_rect(area, _rarity_color(name), false, 2.0)
 	_draw_panel_text(origin + Vector2(12, 23), "INSPECIONAR: " + name + " +%d" % level, _rarity_color(name), 13, 418.0)
-	_draw_panel_text(origin + Vector2(12, 45), "Raridade: " + str(EQUIPMENT_RARITY.get(name, "Comum")) + " | Encanto: " + (enchant if enchant != "" else "Nenhum"), Color("e5ddc5"), 12, 418.0)
-	_draw_panel_text(origin + Vector2(12, 69), "Equipado: " + (current_name + " +%d" % current_level if current.has(attribute) else "Nenhum"), Color("cdd7d1"), 12, 418.0)
-	_draw_panel_text(origin + Vector2(12, 92), "%s atual: %d    Selecionado: %d" % [label, old_stat, new_stat], Color.WHITE, 13)
-	_draw_panel_text(origin + Vector2(12, 116), "Variacao: %+d %s" % [difference, label], Color("85e5a3") if difference > 0 else Color("f29a8d") if difference < 0 else Color("d2d5ce"), 14)
-	if name in ["Lamina do Sino Partido", "Escudo do Sino Partido", "Armadura do Sino Partido", "Arco do Sino Partido", "Aljava do Sino Partido", "Colete do Sino Partido", "Cajado do Sino Partido", "Orbe do Sino Partido", "Manto do Sino Partido"]:
-		var pieces: Array[String] = ["Lamina do Sino Partido", "Escudo do Sino Partido", "Armadura do Sino Partido"]
-		if str(profile.get("combat_class", "Guerreiro")) == "Arqueiro":
-			pieces = ["Arco do Sino Partido", "Aljava do Sino Partido", "Colete do Sino Partido"]
-		elif str(profile.get("combat_class", "Guerreiro")) == "Mago":
-			pieces = ["Cajado do Sino Partido", "Orbe do Sino Partido", "Manto do Sino Partido"]
-		var count_before: int = 0
-		for piece_slot in ["weapon", "offhand", "armor"]:
-			if str(equipped_items.get(piece_slot, "")) in pieces:
-				count_before += 1
-		var count_after: int = count_before
-		if current_name != name:
-			if current_name in pieces:
-				count_after -= 1
-			count_after += 1
-		var preview: String = "Conjunto: %d/3 -> %d/3" % [count_before, count_after]
-		if count_after >= 3:
-			preview += "  (+8 DEF, +12 ATQ)"
-		elif count_after >= 2:
-			preview += "  (+8 DEF)"
-		_draw_panel_text(origin + Vector2(12, 142), preview, Color("90caff"), 11, 418.0)
+	_draw_panel_text(origin + Vector2(12, 45), "Raridade: " + str(EQUIPMENT_RARITY.get(name, "Comum")) + " | Encanto: " + (enchant if enchant != "" else "Nenhum"), Color("e5ddc5"), 12, 318.0)
+	_draw_gear_requirement(name, origin + Vector2(340, 45))
+	_draw_panel_text(origin + Vector2(12, 69), "Equipado: " + (current_name + " +%d" % change["current_level"] if current_name != "" else "Nenhum"), Color("cdd7d1"), 12, 418.0)
+	_draw_panel_text(origin + Vector2(12, 92), "%s atual: %d    Selecionado: %d" % [label, change["old_" + main], change["new_" + main]], Color.WHITE, 13)
+	_draw_gear_change(change, origin + Vector2(12, 116))
+	if change["set_before"] != change["set_after"] or name in Hud.SINO_SETS.get(str(profile.get("combat_class", "Guerreiro")), []):
+		_draw_panel_text(origin + Vector2(12, 142), _set_note(change), Color("90caff"), 11, 418.0)
 	else:
-		_draw_panel_text(origin + Vector2(12, 142), "Encanto equipado: " + (current_enchant if current_enchant != "" else "Nenhum"), Color("b5d8bd"), 11)
+		var worn_enchant: String = change["current_enchant"]
+		_draw_panel_text(origin + Vector2(12, 142), "Encanto equipado: " + (worn_enchant if worn_enchant != "" else "Nenhum"), Color("b5d8bd"), 11)
 	_draw_panel_text(origin + Vector2(12, 162), "Unidade: " + gear_id.substr(0, 8) + " | Clica para equipar", Color("d6c8a8"), 11)
 
 func _draw_equipment_comparison(item: String, origin: Vector2) -> bool:
 	if not EQUIPMENT_COMPARE.has(item):
 		return false
 	var candidate: Dictionary = EQUIPMENT_COMPARE[item]
-	var slot: String = str(candidate["slot"])
-	var equipped: Dictionary = profile.get("equipment", {})
-	var current_name: String = str(equipped.get(slot, ""))
-	var current: Dictionary = EQUIPMENT_COMPARE.get(current_name, {})
-	var stat: String = "ATQ" if slot == "weapon" else "DEF"
-	var key: String = "attack" if slot == "weapon" else "defense"
-	var before: int = int(current.get(key, 0))
-	var after: int = int(candidate.get(key, 0))
-	var diff: int = after - before
-	var diff_color: Color = Color("85e5a3") if diff > 0 else Color("f29a8d") if diff < 0 else Color("d2d5ce")
+	var change := _gear_change(item)
+	var main: String = change["main"]
+	var stat: String = "ATQ" if main == "attack" else "DEF"
+	var current_name: String = change["current_name"]
+	var current_level: int = change["current_level"]
 	var area := Rect2(origin, Vector2(447, 134))
 	draw_rect(area, Color("14272b", 0.98))
 	draw_rect(area, Color("c4a76a"), false, 1.5)
 	_draw_panel_text(origin + Vector2(12, 22), "COMPARAR: " + item, Color("f3ce80"), 13, 420)
 	_draw_panel_text(origin + Vector2(12, 34), "RARIDADE: " + str(EQUIPMENT_RARITY.get(item, "Comum")), _rarity_color(item), 11)
-	_draw_panel_text(origin + Vector2(12, 51), "Equipado: " + (current_name if current.has(key) else "Nenhum"), Color("d3d9d3"), 12, 415)
-	_draw_panel_text(origin + Vector2(12, 76), "%s atual: %d     Novo: %d" % [stat, before, after], Color.WHITE, 13)
-	_draw_panel_text(origin + Vector2(12, 99), "Variacao: %+d %s" % [diff, stat], diff_color, 14)
+	_draw_gear_requirement(item, origin + Vector2(250, 34))
+	_draw_panel_text(origin + Vector2(12, 51), "Equipado: " + (current_name + (" +%d" % current_level if current_level > 0 else "") if current_name != "" else "Nenhum"), Color("d3d9d3"), 12, 415)
+	_draw_panel_text(origin + Vector2(12, 76), "%s atual: %d     Novo: %d" % [stat, change["old_" + main], change["new_" + main]], Color.WHITE, 13)
+	_draw_gear_change(change, origin + Vector2(12, 99))
+	if change["set_before"] != change["set_after"]:
+		_draw_panel_text(origin + Vector2(12, 120), _set_note(change), Color("90caff"), 11, 230.0)
 	if int(candidate.get("price", 0)) > 0:
-		_draw_panel_text(origin + Vector2(250, 118), "Loja: %d ouro" % int(candidate["price"]), Color("f3ce80"), 11)
+		_draw_panel_text(origin + Vector2(250, 120), "Loja: %d ouro" % int(candidate["price"]), Color("f3ce80"), 11)
 	return true
 
 func _draw_item_icon(item: String, area: Rect2) -> void:

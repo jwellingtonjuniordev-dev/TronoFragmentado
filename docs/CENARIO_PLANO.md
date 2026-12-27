@@ -1,6 +1,8 @@
 # Cenário procedural — análise e plano da 1.ª prévia
 
 Data: 24/12/2026. Análise só de leitura: nada foi alterado no projeto.
+
+**Nota de 27/12/2026:** documento histórico. O cenário procedural é hoje o padrão (TRONO_ARTE=original volta ao antigo) e as árvores já foram desenhadas (tools/procedural/arvores.py). Ver docs/ARTE_PROCEDURAL.md.
 Diretriz do utilizador: a arte procedural fica **só no cenário** (mapas, tiles, árvores, rochas, casas, estradas, props). Personagens, NPCs e itens ficam na arte 2D original. A arte procedural dos personagens foi rejeitada por parecer "muito 3D".
 Material de apoio, todo nesta pasta:
 - `medir.py`, `previas.py`, `alpha.py`, `oak.py` (scripts de medição);

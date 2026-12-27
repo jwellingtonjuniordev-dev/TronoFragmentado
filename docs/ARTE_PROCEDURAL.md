@@ -4,22 +4,22 @@
 
 - **Personagens, NPCs e itens usam a arte 2D original** (herói/heroína e trajes, Tessa, Guardiões, Velkran, lobo, saqueadores, sentinela rúnica, ícones de itens). A versão procedural deles ficou "muito 3D" e foi retirada do jogo.
 - **A arte procedural fica reservada ao CENÁRIO** (mapas e tiles). O objetivo é que o cenário procedural combine com a arte 2D dos personagens.
-- `client/scripts/main.gd` é o publicado mais duas ligações de cenário: `forest_ground` e `visual_decor_reference` passam por `ProceduralArt.tex` (1.ª prévia do cenário, tools/procedural/cenario.py; PNG em client/assets/procedural/visual063 e visual110).
+- **O cenário procedural é o PADRÃO desde 27/12/2026.** `forest_ground`, `visual_decor_reference` e as quatro `visual_tree_*` passam por `ProceduralArt.tex` (tools/procedural/cenario.py; PNG em client/assets/procedural/visual063 e visual110).
 
 ## O que continua ativo
 
 | Ficheiro | Papel |
 |---|---|
 | `tools/procedural/paleta.py`, `raster.py`, `comum.py` | Framework genérico: rampas de cor, primitivas SDF e utilitários. Ficam disponíveis para os geradores do cenário. |
-| `tools/procedural/gerar.py` | Ponto de entrada (`python -m tools.procedural.gerar [--so cenario] [--previa <pasta>] [--verificar] [--atualizar-referencia]`). Hoje tem um único grupo, `cenario`, que gera `visual110/decor_reference_strip.png` (arbustos, erva alta e rocha) e `visual063/forest_ground.png` (chão da floresta). Mantém `png_bytes`, `sha_pixeis`, `comparar_referencia` e `previa_simples`. |
-| `tools/procedural/sha_referencia.json` | Referência dos SHA dos píxeis. Tem os 2 PNG da 1.ª prévia (ainda sem aprovação visual do utilizador). O chão depende de `forest_ground`, `terrain_1` e `terrain_2` originais: mudar um deles muda o SHA. |
+| `tools/procedural/gerar.py` | Ponto de entrada (`python -m tools.procedural.gerar [--so cenario] [--previa <pasta>] [--verificar] [--atualizar-referencia]`). Hoje tem um único grupo, `cenario`, que gera `visual110/decor_reference_strip.png` (arbustos, erva alta e rocha), `visual063/forest_ground.png` (chão da floresta) e `visual110/tree_{oak,autumn,blossom,pine}.png` (árvores). Mantém `png_bytes`, `sha_pixeis`, `comparar_referencia` e `previa_simples`. |
+| `tools/procedural/sha_referencia.json` | Referência dos SHA dos píxeis. Tem os 6 PNG do cenário. Arbustos, rocha e chão foram aprovados em 27/12/2026; as árvores aguardam aprovação. O chão depende de `forest_ground`, `terrain_1` e `terrain_2` originais: mudar um deles muda o SHA. |
 | `tools/procedural/requirements.txt` | Pillow e numpy (versões da geração de referência). |
-| `client/scripts/procedural_art.gd` | Interruptor `ativa()` e `tex(nome, original)`. Liga-se por `TRONO_ARTE=procedural` (prioridade máxima), por `-- --arte=procedural` ou por `user://opcoes.cfg` com `arte=procedural`. Ligado, `tex()` devolve `res://assets/procedural/<nome>.png` quando existe e tem o tamanho do original. Desligado, devolve sempre o original. |
-| `verificar_cliente.gd` | Conta os PNG/WAV de `client/assets` (esperado: **241**) e imprime `Arte procedural: ligada/desligada`. |
+| `client/scripts/procedural_art.gd` | Interruptor `ativa()` e `tex(nome, original)`. Vem ligado. Só o valor `original` o desliga: `TRONO_ARTE=original` (prioridade máxima), `-- --arte=original` ou `user://opcoes.cfg` com `arte=original`. Ligado, `tex()` devolve `res://assets/procedural/<nome>.png` quando existe e tem o tamanho do original. Desligado, devolve sempre o original. |
+| `verificar_cliente.gd` | Conta os PNG/WAV de `client/assets` (esperado: **358**) e imprime `Arte procedural: ligada/desligada`. |
 
-O cenário procedural está em `tools/procedural/cenario.py`, com as suas próprias paletas (o `metal.py` dos personagens está arquivado). Sem luz por normais nem gradientes; alfa 0/255. Os PNG gerados vão para `client/assets/procedural/<caminho relativo do original>.png`.
+O cenário procedural está em `tools/procedural/cenario.py` (árvores em `tools/procedural/arvores.py`), com as suas próprias paletas (o `metal.py` dos personagens está arquivado). Sem luz por normais nem gradientes; alfa 0/255. Os PNG gerados vão para `client/assets/procedural/<caminho relativo do original>.png`.
 
-## Prévia do cenário (26/12/2026, local, aguarda aprovação)
+## 1.ª prévia do cenário (26/12/2026, aprovada em 27/12/2026)
 
 - Abrir: `TESTAR_CENARIO_PROCEDURAL.bat` (dados próprios). Imagens: `docs/previa_cenario/antes_depois.png` e `noite.png` (original primeiro, procedural depois). Não publicar estas imagens sem decisão do utilizador.
 - Os sprites são desenhados diretamente nos píxeis de cada caixa fixa (295×75), com detalhes de pelo menos 2 px para resistir à câmara fracionária e às expedições.

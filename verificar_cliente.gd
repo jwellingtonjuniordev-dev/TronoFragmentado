@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Conta e carrega todos os PNG/WAV de client/assets (inclui assets/procedural, onde fica a arte
-# procedural do cenario gerada por tools/procedural, 1.a previa: chao da floresta e faixa de arbustos/rocha). Minimo exigido: 180. Esperado: 241.
+# procedural do cenario gerada por tools/procedural: chao da floresta, arbustos/rocha e arvores). Minimo exigido: 180. Esperado: 358.
 # Os 26 recursos procedurais de personagens/itens (Fases 1-4) foram arquivados em
 # _arquivo/arte_procedural_personagens/ e ja nao contam. Ver docs/ARTE_PROCEDURAL.md.
 
