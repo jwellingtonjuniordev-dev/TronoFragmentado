@@ -12,6 +12,8 @@ var validated_names := false
 var phases := {}
 var rooms := {}
 var last_state := ""
+var house_stage := 0
+var house_wait := 0
 var route := ["Vale das Brumas","Leste","Leste","Norte","Norte","Norte","Leste","Norte","Leste","Leste","Leste","Entregar a expedição","Alquimia","Entregar Elixir","Especializar","Missão de facção","Histórico de aventura"]
 
 
@@ -47,6 +49,9 @@ func _process(_delta):
 			return false
 		validated_names = true
 		print("Guardiões verificados ", names)
+	if OS.has_environment("TEST_HOUSES"):
+		houses_test()
+		return false
 	if OS.has_environment("TEST_FIELD_NAV"):
 		# Clique no Moinho a partir do portal: a rota tem de contornar casas e usar a ponte.
 		if not entered:
@@ -148,6 +153,77 @@ func _process(_delta):
 	return false
 
 var plaza_stage := 0
+
+# E é lido com Input.is_physical_key_pressed: a tecla tem de ficar premida alguns quadros.
+func hold_e(pressed: bool):
+	var event := InputEventKey.new()
+	event.keycode = KEY_E
+	event.physical_keycode = KEY_E
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+func houses_step(next: int):
+	print("Casas: passo ", next)
+	house_stage = next
+	house_wait = 0
+
+func houses_test():
+	house_wait += 1
+	if not game.players.has(game.player_id):
+		return
+	var me: Dictionary = game.players[game.player_id]
+	var at := Vector2(float(me.x), float(me.y))
+	var interior = game.interior
+	match house_stage:
+		0:
+			if interior.doors.size() == 12 and interior.door_near(at) == 0 and house_wait > 20:
+				hold_e(true)
+				houses_step(1)
+		1:
+			if interior.active and house_wait > 20:
+				hold_e(false)
+				assert(interior.room.kind == "home" and interior.room.name == "Casa da Rosa")
+				assert(int(me.house) == 0 and game.camera_offset == interior.camera())
+				assert(game.nav_origin == interior.origin() and game.nav_size == Vector2i(30, 27))
+				game.socket.send_text(JSON.stringify({"type":"gather", "node_id":"nenhum"}))
+				houses_step(2)
+		2:
+			if game.notice == "Sai da casa para fazer isso.":
+				game._nav_route(at, interior._npc_at() + Vector2(0, 46))
+				game.manual_click_route = true
+				assert(game.nav_active)
+				houses_step(3)
+		3:
+			if at.distance_to(interior._npc_at()) <= 80.0:
+				game.nav_active = false
+				hold_e(true)
+				houses_step(4)
+		4:
+			if game.dialog_speaker == "Dona Rosa" and game.show_dialog and house_wait > 5:
+				hold_e(false)
+				game.show_dialog = false
+				game._nav_route(at, interior._exit_at() + Vector2(0, 5))
+				game.manual_click_route = true
+				houses_step(5)
+		5:
+			if not interior.active and house_wait > 10:
+				assert(int(me.get("house", -1)) == -1 and interior.door_near(at) == 0)
+				assert(game.nav_size == Vector2i(120, 80) and not game.nav_active)
+				hold_e(true)
+				houses_step(6)
+		6:
+			if interior.active and house_wait > 20:
+				hold_e(false)
+				houses_step(7)
+		7:
+			if house_wait > 10:
+				hold_e(true)
+				houses_step(8)
+		8:
+			if not interior.active and interior.door_near(at) == 0:
+				hold_e(false)
+				print("Casas: entrou, falou, saiu pelo portal e com E")
+				quit(0)
 
 func press_key(key):
 	var event := InputEventKey.new()

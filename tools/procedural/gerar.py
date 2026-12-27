@@ -17,6 +17,8 @@ Escreve em client/assets/procedural/<caminho relativo do original que substitui>
 O grupo 'cenario' (tools/procedural/cenario.py) gera visual110/decor_reference_strip.png,
 visual063/forest_ground.png e as 4 árvores visual110/tree_*.png (tools/procedural/arvores.py). O chão lê três PNG originais de client/assets: visual063/forest_ground.png
 (máscara do trilho), visual110/terrain_1.png e visual110/terrain_2.png (costura com a cidade).
+O grupo 'interiores' (tools/procedural/interiores.py) gera interiores/room_*.png (4 salas) e um PNG por móvel, com as
+medidas de server/interiors.py; não substitui originais.
 Um grupo sem geradores termina com sucesso sem gravar nada.
 """
 import argparse
@@ -79,8 +81,15 @@ def _cenario():
     return cenario.gerar_cenario(), {}
 
 
+def _interiores():
+    """Interiores das casas (salas e móveis): tools/procedural/interiores.py."""
+    from . import interiores
+    return interiores.gerar_interiores(), {}
+
+
 GRUPOS = {
     'cenario': _cenario,
+    'interiores': _interiores,
 }
 
 

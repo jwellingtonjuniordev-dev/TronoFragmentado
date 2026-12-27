@@ -311,7 +311,8 @@ class CenarioPrevia(unittest.TestCase):
             self.assertEqual(gerar.sha_pixeis(disco), gerar.sha_pixeis(arr), k)
 
     def test_referencia_so_tem_cenario(self):
-        ref = gerar.ler_referencia()
+        # as chaves interiores/ são verificadas em test_arte_interiores.py
+        ref = [k for k in gerar.ler_referencia() if not k.startswith('interiores/')]
         self.assertEqual(sorted(ref), sorted(self.saidas))
 
 

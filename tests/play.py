@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
         extra = dict(gender='feminino') if os.getenv('TEST_FEMALE') else {}
         return {**_fixture(name), **extra}
     def _fixture(name):
-        if plaza:
+        if plaza or os.getenv('TEST_HOUSES'):
             return dict(name=name,level=5,inventory={'Pele de lobo':1})
         if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV'):
             return dict(name=name, dungeon_claimed=True, dungeon_stage=4, gold=200,
@@ -39,6 +39,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if hero['name'] and not hero.get('spawned'):
             hero.update(x=780 if plaza else 1380,y=290 if plaza else 1040,spawned=True)
             if os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV'): hero.update(x=410,y=410)
+            if os.getenv('TEST_HOUSES'):
+                x, y = main.interiors.door(main.OBSTACLES[0])
+                hero.update(x=x, y=y)
         if reconnect and not cut and hero.get('dungeon_stage') == 1:
             # Drop the transport after the SQLite commit, before the next profile.
             cut.append(pid)
@@ -61,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(cmd+['--import'],check=True,stdout=subprocess.DEVNULL)
     runs = []
     classes = ['Guerreiro','Mago'] if os.getenv('TEST_DUO') else ['Guerreiro','Mago','Arqueiro']
-    if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV') or reconnect or plaza:
+    if os.getenv('TEST_BOARD') or os.getenv('TEST_MAPS') or os.getenv('TEST_FIELD') or os.getenv('TEST_FIELD_NAV') or os.getenv('TEST_HOUSES') or reconnect or plaza:
         classes = ['Guerreiro']
     for cls in classes:
         owner = account_security.create_account(main.DB_PATH,cls,"teste-local-123")

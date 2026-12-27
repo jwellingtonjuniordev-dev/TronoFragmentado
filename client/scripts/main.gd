@@ -109,9 +109,10 @@ var official_item_icons := {
 # MVP 0.6.2 - world camera, original 960x640 viewport and UI retained.
 const WORLD_W := 1920.0
 const WORLD_H := 1280.0
+const HUD_TOP := 538.0   # a barra inferior começa aqui; o que fica por baixo não se vê
 const VIEW_W := 960.0
 const VIEW_H := 640.0
-var guardian_pulse_warning: Dictionary = {}
+var guardian_pulse_warnings: Dictionary = {}   # um aviso por Guardião
 var guardian_dash_warning: Dictionary = {}   # investida do Guardião da Ruína (linha vermelha até ao alvo)
 var camera_offset := Vector2.ZERO
 var camera_ready := false
@@ -119,11 +120,15 @@ var camera_ready := false
 func _update_camera(delta: float) -> void:
 	if not players.has(player_id):
 		return
+	if interior.active:
+		camera_offset = interior.camera()
+		camera_ready = true
+		return
 	var hero: Dictionary = players[player_id]
 	var hero_pos := Vector2(float(hero.get("x", 0)), float(hero.get("y", 0)))
 	var desired := Vector2(
 		clampf(hero_pos.x - VIEW_W * 0.5, 0.0, WORLD_W - VIEW_W),
-		clampf(hero_pos.y - 340.0, 0.0, WORLD_H - VIEW_H)
+		clampf(hero_pos.y - 340.0, 0.0, WORLD_H - HUD_TOP)
 	)
 	if not camera_ready:
 		camera_offset = desired
@@ -190,7 +195,7 @@ const BLACKSMITH = Vector2(550, 310)
 const BANK_KEEPER: Vector2 = Vector2(665, 310)
 const BANK_RANGE: float = 85.0
 # The collision centers must match TREE_TRUNKS in server/main.py.
-const BARRELS = [Vector3(295,220,12), Vector3(680,255,12), Vector3(1240, 265, 12), Vector3(1580, 280, 12), Vector3(315, 930, 12)]
+const BARRELS = [Vector3(295,220,12), Vector3(728,258,12), Vector3(1240, 265, 12), Vector3(1532, 280, 12), Vector3(315, 930, 12)]
 const FENCES = [Rect2(70,382,82,10), Rect2(690,405,65,10), Rect2(1150, 388, 90, 10), Rect2(1510, 392, 85, 10), Rect2(90, 1015, 90, 10)]
 var socket := WebSocketPeer.new()
 var player_id := ""
@@ -828,6 +833,8 @@ var dialog_text := ""
 # Navegacao por clique: grade de 16 px e A*; servidor valida o movimento.
 const NAV_CELL := 16
 var nav_grid: AStarGrid2D
+var nav_origin := Vector2.ZERO          # canto da grelha: o mundo, ou a divisão da casa
+var nav_size := Vector2i(120, 80)
 var nav_path: Array[Vector2] = []
 var nav_destination := Vector2.ZERO
 var nav_active := false
@@ -989,6 +996,8 @@ func _auto_update(delta: float, manual_movement: bool) -> void:
 
 func _nav_blocked(pos: Vector2) -> bool:
 	const BODY_RADIUS := 12.0
+	if interior.active:
+		return interior.nav_blocked(pos)
 	if pos.x < BODY_RADIUS or pos.x > WORLD_W - BODY_RADIUS or pos.y < BODY_RADIUS or pos.y > WORLD_H - BODY_RADIUS:
 		return true
 	for r in OBSTACLES + FENCES:
@@ -1009,13 +1018,13 @@ func _nav_blocked(pos: Vector2) -> bool:
 
 func _build_navigation() -> void:
 	nav_grid = AStarGrid2D.new()
-	nav_grid.region = Rect2i(0, 0, 120, 80)
+	nav_grid.region = Rect2i(Vector2i.ZERO, nav_size)
 	nav_grid.cell_size = Vector2(NAV_CELL, NAV_CELL)
-	nav_grid.offset = Vector2(NAV_CELL / 2.0, NAV_CELL / 2.0)
+	nav_grid.offset = nav_origin + Vector2(NAV_CELL / 2.0, NAV_CELL / 2.0)
 	nav_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav_grid.update()
-	for y in range(80):
-		for x in range(120):
+	for y in range(nav_size.y):
+		for x in range(nav_size.x):
 			var cell := Vector2i(x, y)
 			if _nav_blocked(nav_grid.get_point_position(cell)):
 				nav_grid.set_point_solid(cell)
@@ -1023,8 +1032,8 @@ func _build_navigation() -> void:
 func _nav_nearest_open(cell: Vector2i) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_dist := INF
-	for y in range(maxi(0, cell.y - 7), mini(80, cell.y + 8)):
-		for x in range(maxi(0, cell.x - 7), mini(120, cell.x + 8)):
+	for y in range(maxi(0, cell.y - 7), mini(nav_size.y, cell.y + 8)):
+		for x in range(maxi(0, cell.x - 7), mini(nav_size.x, cell.x + 8)):
 			var candidate := Vector2i(x, y)
 			if nav_grid.is_point_solid(candidate):
 				continue
@@ -1035,7 +1044,8 @@ func _nav_nearest_open(cell: Vector2i) -> Vector2i:
 	return best
 
 func _nav_cell(pos: Vector2) -> Vector2i:
-	return Vector2i(clampi(int(floor(pos.x / NAV_CELL)), 0, 119), clampi(int(floor(pos.y / NAV_CELL)), 0, 79))
+	var local := (pos - nav_origin) / NAV_CELL
+	return Vector2i(clampi(int(floor(local.x)), 0, nav_size.x - 1), clampi(int(floor(local.y)), 0, nav_size.y - 1))
 
 func _nav_route(from_pos: Vector2, to_pos: Vector2) -> void:
 	if nav_grid == null:
@@ -1369,6 +1379,7 @@ var field := preload("res://scripts/adventure.gd").new()
 const Hud := preload("res://scripts/hud.gd")
 var hud := Hud.new()
 var trail := preload("res://scripts/expedition.gd").new()
+var interior := preload("res://scripts/interior.gd").new()
 
 func _input(event: InputEvent) -> void:
 	# Cada etapa devolve true quando tratou o evento; a última faz os cliques no mundo.
@@ -2283,7 +2294,8 @@ func _build_journal() -> void:
 func _refresh_journal() -> void:
 	var option_map: Dictionary = profile.get("options", {})
 	var pos: Dictionary = players.get(player_id, {})
-	chapter_text.text = "VALEDOURO   /   F4 para voltar   ·   (%d, %d)\n\n%s\n\n%s" % [pos.get("x",0),pos.get("y",0),profile.get("journal",""),notice]
+	var where: String = str(interior.room.name) if interior.active else "(%d, %d)" % [pos.get("x",0), pos.get("y",0)]
+	chapter_text.text = "VALEDOURO   /   F4 para voltar   ·   %s\n\n%s\n\n%s" % [where, profile.get("journal",""), notice]
 	var board: Array = profile.get("board",[])
 	if board != last_board:
 		last_board = board.duplicate()
@@ -2506,10 +2518,11 @@ func _tick_timers(delta: float) -> void:
 			gathering_animations.remove_at(gather_index)
 	attack_flash_remaining = maxf(0.0, attack_flash_remaining - delta)
 	guardian_banner_time = maxf(0.0, guardian_banner_time - delta)
-	if not guardian_pulse_warning.is_empty():
-		guardian_pulse_warning["remaining"] = maxf(0.0, float(guardian_pulse_warning.get("remaining", 0.0)) - delta)
-		if float(guardian_pulse_warning["remaining"]) <= 0.0:
-			guardian_pulse_warning.clear()
+	for boss in guardian_pulse_warnings.keys():
+		var warning: Dictionary = guardian_pulse_warnings[boss]
+		warning["remaining"] = maxf(0.0, float(warning.get("remaining", 0.0)) - delta)
+		if float(warning["remaining"]) <= 0.0:
+			guardian_pulse_warnings.erase(boss)
 	if not guardian_dash_warning.is_empty():
 		guardian_dash_warning["remaining"] = maxf(0.0, float(guardian_dash_warning.get("remaining", 0.0)) - delta)
 		if float(guardian_dash_warning["remaining"]) <= 0.0:
@@ -2602,7 +2615,12 @@ func _handle_server_message(payload) -> bool:
 						_on_saved_hero_selected(i)
 						break
 				reconnect_hero = ""
+		"house_entered":
+			interior.enter(self, payload)
+		"house_left":
+			interior.leave(self, payload)
 		"hero_selected":
+			interior.reset(self)
 			plaza.clear_session()
 			social.clear_session()
 			# O servidor confirmou que os dados do personagem foram carregados.
@@ -2619,6 +2637,8 @@ func _handle_server_message(payload) -> bool:
 			if login_authorized:
 				_login_hide()
 			player_id = str(payload.get("id", ""))
+			interior.reset(self)
+			interior.doors = payload.get("house_doors", [])
 			# Uma nova ligacao deve substituir o estado da sessao anterior.
 			players.clear()
 			initial_list = true
@@ -2756,10 +2776,10 @@ func _handle_server_message(payload) -> bool:
 		"guardian_dash_warning":
 			guardian_dash_warning = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "tx": float(payload.get("tx", 0.0)), "ty": float(payload.get("ty", 0.0)), "duration": float(payload.get("duration", 0.8)), "remaining": float(payload.get("duration", 0.8))}
 		"guardian_pulse_warning":
-			guardian_pulse_warning = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "radius": float(payload.get("radius", 92.0)), "duration": float(payload.get("duration", 1.65)), "remaining": float(payload.get("duration", 1.65))}
+			guardian_pulse_warnings[str(payload.get("attacker_id", ""))] = {"x": float(payload.get("x", 0.0)), "y": float(payload.get("y", 0.0)), "radius": float(payload.get("radius", 92.0)), "duration": float(payload.get("duration", 1.65)), "remaining": float(payload.get("duration", 1.65))}
 			_add_combat_effect(Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0))) + Vector2(0, -58), "PULSO! SAI DA AREA!", Color("ff8c72"), 1.2)
 		"guardian_pulse_resolved":
-			guardian_pulse_warning.clear()
+			guardian_pulse_warnings.erase(str(payload.get("attacker_id", "")))
 			var pulse_at := Vector2(float(payload.get("x", 0.0)), float(payload.get("y", 0.0)))
 			for hit in payload.get("hits", []):
 				var struck_at := Vector2(float(hit.get("target_x", 0.0)), float(hit.get("target_y", 0.0)))
@@ -3058,7 +3078,11 @@ func _send_movement_and_interactions(delta: float) -> void:
 		if e_down and not was_e_down and players.has(player_id):
 			var interact_hero: Dictionary = players[player_id]
 			var interact_pos := Vector2(float(interact_hero.get("x", 0)), float(interact_hero.get("y", 0)))
-			if interact_pos.distance_to(BLACKSMITH) <= 95.0:
+			if interior.active:
+				socket.send_text(JSON.stringify(interior.interact_message(interact_pos)))
+			elif interior.door_near(interact_pos, [TESSA, BLACKSMITH, BANK_KEEPER]) >= 0:
+				socket.send_text(JSON.stringify({"type":"enter_house", "house":interior.door_near(interact_pos)}))
+			elif interact_pos.distance_to(BLACKSMITH) <= 95.0:
 				socket.send_text(JSON.stringify({"type":"smith_interact"}))
 			else:
 				socket.send_text(JSON.stringify({"type":"interact"}))
@@ -3189,9 +3213,13 @@ func _draw() -> void:
 	shop_click_targets.clear()
 	crafting_click_targets.clear()
 	smith_dialog_click_targets.clear()
-	_draw_world_terrain()
-	_draw_world_actors()
-	_draw_world_overlays()
+	if interior.active and players.has(player_id):
+		interior.draw(self)
+	else:
+		_draw_world_terrain()
+		_draw_world_actors()
+		_draw_world_overlays()
+		interior.draw_door_hint(self)
 	_draw_hud_layers()
 	_draw_shop_panel()
 	if show_bank and not _bank_nearby():
@@ -3264,7 +3292,7 @@ func _draw_world_actors() -> void:
 	drawables.append({"kind":"armazem", "y":BANK_KEEPER.y})
 	for id in players:
 		var p: Dictionary = players[id]
-		if not p.get("expedition",{}).is_empty(): continue
+		if not p.get("expedition",{}).is_empty() or int(p.get("house", -1)) >= 0: continue
 		drawables.append({"kind":"player", "y":float(p.get("y",0)), "data":p, "id":id})
 	drawables.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
 	for entry in drawables:
@@ -3337,7 +3365,7 @@ func _draw_world_overlays() -> void:
 		var dash_fraction := 1.0 - float(guardian_dash_warning.get("remaining", 0.0)) / maxf(0.01, float(guardian_dash_warning.get("duration", 0.8)))
 		draw_line(dash_from, dash_to, Color(1.0, 0.30, 0.16, 0.30 + 0.35 * dash_fraction), 6.0)
 		draw_circle(dash_from.lerp(dash_to, dash_fraction), 7.0, Color(1.0, 0.82, 0.40, 0.9))
-	if not guardian_pulse_warning.is_empty():
+	for guardian_pulse_warning in guardian_pulse_warnings.values():
 		var pulse_center := Vector2(float(guardian_pulse_warning.get("x", 0.0)), float(guardian_pulse_warning.get("y", 0.0)))
 		var pulse_radius := float(guardian_pulse_warning.get("radius", 92.0))
 		var pulse_fraction := 1.0 - float(guardian_pulse_warning.get("remaining", 0.0)) / maxf(0.01, float(guardian_pulse_warning.get("duration", 1.0)))
@@ -3764,8 +3792,8 @@ func _draw_classes_panel() -> void:
 	var arcane_hits: int = int(mastery.get("Arcano", 0))
 	draw_string(font, Vector2(284, 176), "Maestria classe: Nv.%d (%d/8) | Arcano: Nv.%d (%d/8)" % [mini(5, int(class_hits / 8)), class_hits % 8 if class_hits < 40 else 8, mini(5, int(arcane_hits / 8)), arcane_hits % 8 if arcane_hits < 40 else 8], HORIZONTAL_ALIGNMENT_LEFT, 395, 12, Color("b5d8bd"))
 	draw_string(font, Vector2(284, 200), "GUERREIRO    +8 ATQ / +7 DEF | Arcano 165%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("ffdcaa"))
-	draw_string(font, Vector2(284, 238), "MAGO             +3 ATQ / +1 DEF | Arcano 210%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("cbaaff"))
-	draw_string(font, Vector2(284, 276), "ARQUEIRO       +6 ATQ / +3 DEF | Arcano 185%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("a7e5c6"))
+	draw_string(font, Vector2(284, 238), "MAGO             +3 ATQ / +4 DEF | Arcano 210%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("cbaaff"))
+	draw_string(font, Vector2(284, 276), "ARQUEIRO       +6 ATQ / +5 DEF | Arcano 185%", HORIZONTAL_ALIGNMENT_LEFT, 390, 14, Color("a7e5c6"))
 	draw_string(font, Vector2(284, 328), "C / ESC: fechar | Classe definitiva", HORIZONTAL_ALIGNMENT_LEFT, 395, 13, Color("e5d6ba"))
 	draw_string(font, Vector2(284, 354), "A classe foi escolhida ao criar o personagem." , HORIZONTAL_ALIGNMENT_LEFT, 395, 12, Color("c1d2d3"))
 

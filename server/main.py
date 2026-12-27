@@ -7,6 +7,7 @@ import adventure
 import journey
 import plaza
 import social
+import interiors
 import sys
 import copy
 import json
@@ -70,6 +71,10 @@ RESOURCE_EXCLUSIONS = PAVED_ROADS + [
     for row, (left, right) in enumerate(FOREST_TRAIL)
 ] + [(1390, 950, 1700, 1215), (1413, 613, 1477, 678), (450, 970, 510, 1020),
      (1718, 397, 1762, 482)] + [(x - 7, 661, x + 116, 739) for x in (1140, 1390, 1670)]
+
+
+# As portas das casas ficam livres de árvores, rochas e ervas.
+RESOURCE_EXCLUSIONS += [(interiors.door(r)[0] - 20, r[1] + r[3], interiors.door(r)[0] + 20, r[1] + r[3] + 40) for r in OBSTACLES]
 
 
 def safe_resource(x, y, kind, radius, exclude=None, resource_gap=30.):
@@ -168,7 +173,7 @@ def load_world():
 
 
 GENDERS = {'masculino': 'masculino', 'feminino': 'feminino'}
-COMBAT_CLASSES = {'Guerreiro': {'attack': 8, 'defense': 7, 'skill_mult': 1.65}, 'Mago': {'attack': 3, 'defense': 1, 'skill_mult': 2.10}, 'Arqueiro': {'attack': 6, 'defense': 3, 'skill_mult': 1.85}}
+COMBAT_CLASSES = {'Guerreiro': {'attack': 8, 'defense': 7, 'skill_mult': 1.65}, 'Mago': {'attack': 3, 'defense': 4, 'skill_mult': 2.10}, 'Arqueiro': {'attack': 6, 'defense': 5, 'skill_mult': 1.85}}
 
 SUBCLASS_TOOLS = {'Machado de lenhador':'lenhador','Picareta de mineiro':'mineiro','Kit de herbalista':'herbalista', 'Machado de aco':'lenhador', 'Picareta de aco':'mineiro', 'Kit botanico':'herbalista'}
 
@@ -470,6 +475,9 @@ def character_row(p):
     data = {k:p[k] for k in SAVE_FIELDS}
     # Última posição em Valedouro; expedições e cripta guardam a sua à parte.
     data['last_pos'] = [round(float(p['x']), 1), round(float(p['y']), 1)]
+    # Dentro de uma casa guarda-se a porta: ao voltar, o herói reaparece cá fora.
+    if p.get('_house') is not None:
+        data['last_pos'] = list(interiors.door(OBSTACLES[p['_house']]))
     return p['name'],json.dumps(data)
 
 
@@ -648,13 +656,20 @@ def distance(a, b):
     return math.hypot(a['x'] - b['x'], a['y'] - b['y'])
 
 # Scene geometry is authoritative on the server and mirrored in the client.
-BARRELS = [(295., 220., 12.), (680., 255., 12.)]
-BARRELS += [(1240.0, 265.0, 12.0), (1580.0, 280.0, 12.0), (315.0, 930.0, 12.0)]
+BARRELS = [(295., 220., 12.), (728., 258., 12.)]
+BARRELS += [(1240.0, 265.0, 12.0), (1532.0, 280.0, 12.0), (315.0, 930.0, 12.0)]
 FENCES = [(70., 382., 82., 10.), (690., 405., 65., 10.)]
 FENCES += [(1150.0, 388.0, 90.0, 10.0), (1510.0, 392.0, 85.0, 10.0), (90.0, 1015.0, 90.0, 10.0)]
 
 
 def blocked(x, y, radius=RADIUS, ignore_id=None, include_entities=True):
+    if interiors.is_room(x):
+        # Dentro de uma casa: só as paredes, os móveis, o morador e quem lá está.
+        if interiors.blocked(interiors.house_at(x), x, y, radius):
+            return True
+        return include_entities and any(
+            pid != ignore_id and (x-other['x'])**2 + (y-other['y'])**2 < (radius+RADIUS)**2
+            for pid, other in players.items())
     if not (radius <= x <= WIDTH-radius and radius <= y <= HEIGHT-radius):
         return True
     for rx, ry, rw, rh in OBSTACLES + FENCES:
@@ -712,13 +727,36 @@ def saved_position(data, pid, fallback):
         x, y = float(pos[0]), float(pos[1])
     except (TypeError, ValueError, IndexError, KeyError):
         return fallback
-    if not (math.isfinite(x) and math.isfinite(y)) or blocked(x, y, ignore_id=pid):
+    if not (math.isfinite(x) and math.isfinite(y)):
         return fallback
-    return x, y
+    if not blocked(x, y, ignore_id=pid):
+        return x, y
+    # Outro herói ou um monstro em cima (por exemplo à porta de uma casa): tenta mesmo ao lado.
+    if not blocked(x, y, ignore_id=pid, include_entities=False):
+        for dx, dy in ((-26, 0), (26, 0), (0, 26), (-26, 26), (26, 26), (-52, 0), (52, 0), (0, 52)):
+            if not blocked(x + dx, y + dy, ignore_id=pid):
+                return x + dx, y + dy
+    return fallback
 
 
 MOVE_INTERVAL, MOVE_BURST = 0.05, 4.
 STARTING_GOLD = 200
+
+# ---- Balanceamento dos inimigos do mundo (vida, dano e recompensa num só sítio) ----
+# pulse: dano do pulso dos Guardiões em cada fase.
+MONSTER_STATS = {
+    'lobo': dict(hp=45, damage=7, xp=30, gold=(3, 8)),
+    'saqueador': dict(hp=75, damage=11, xp=50, gold=(8, 15)),
+    'sentinela_runica': dict(hp=400, damage=45, xp=110, gold=(22, 36)),
+    'guardiao': dict(hp=420, damage=22, xp=350, gold=(250, 250), pulse=(28, 35, 43)),
+    'guardiao_tempestade': dict(hp=2400, damage=60, xp=1200, gold=(700, 700), pulse=(90, 115, 140)),
+}
+# A defesa abate ao golpe, mas nunca o anula: passa sempre pelo menos esta parte.
+MIN_DAMAGE_FRACTION = 0.25
+
+
+def mitigate(raw, defense):
+    return max(math.ceil(raw * MIN_DAMAGE_FRACTION), raw - defense)
 GUARDIAN_DASH_MIN, GUARDIAN_DASH_MAX, GUARDIAN_DASH_STOP, GUARDIAN_DASH_WARNING = 100., 260., 45., 0.8
 
 
@@ -814,10 +852,13 @@ def spawn_is_safe(x, y, kind, ignore_id=None):
     return True
 
 def safe_spawn(center_x, center_y, kind, ignore_id=None):
-    # The guardian patrols a clear area north of the ruins; never starts inside them.
-    if kind in ('guardiao', 'guardiao_tempestade'):
+    # O Guardião da Ruína patrulha a zona livre a norte das ruínas e nunca nasce dentro delas.
+    # O do Sino Partido fica no seu lugar de SPAWNS, no Planalto, longe de quem vai à Cripta.
+    if kind == 'guardiao':
         center_x, center_y = 1540., 965.
         spread = 58.
+    elif kind == 'guardiao_tempestade':
+        spread = 40.
     else:
         spread = 80.
     for attempt in range(140):
@@ -839,9 +880,13 @@ def safe_spawn(center_x, center_y, kind, ignore_id=None):
     raise RuntimeError(f'Nao foi encontrado spawn livre para {kind} perto de {(center_x, center_y)}')
 
 def new_monster(i, kind, x, y):
-    hp = (680 if kind == 'guardiao_tempestade' else 420) if kind in ('guardiao', 'guardiao_tempestade') else (155 if kind == 'sentinela_runica' else (45 if kind == 'lobo' else 75))
+    hp = MONSTER_STATS[kind]['hp']
+    home_x, home_y = x, y
     x, y = safe_spawn(x, y, kind)
-    return {'id': str(i), 'kind': kind, 'x': x, 'y': y, 'home_x': x, 'home_y': y,
+    # O do Sino renasce sempre à volta do mesmo ponto; sem isto a zona ia derivando até aos baús.
+    if kind != 'guardiao_tempestade':
+        home_x, home_y = x, y
+    return {'id': str(i), 'kind': kind, 'x': x, 'y': y, 'home_x': home_x, 'home_y': home_y,
             'hp': hp, 'max_hp': hp, 'alive': True, 'respawn_at': 0., 'last_hit': 0., 'last_special': time.monotonic(), 'effects': {}, 'boss_phase': 1, 'pulse_warning': None}
 
 async def broadcast(message):
@@ -882,7 +927,47 @@ def expedition(p):
 
 
 def public_player(p):
-    return {'expedition':expedition(p), 'gender':p.get('gender', 'masculino')} | {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
+    return {'expedition':expedition(p), 'gender':p.get('gender', 'masculino'), 'house':p.get('_house', -1)} | {k: p[k] for k in ('id', 'x', 'y', 'hp', 'max_hp', 'level', 'facing', 'walking', 'equipment', 'combat_class')}
+
+# Mensagens que fazem sentido dentro de uma casa; o resto pede para sair primeiro.
+INDOOR_KINDS = {'move', 'leave_house', 'enter_house', 'interact', 'chat', 'social', 'equip', 'unequip', 'use',
+                'use_mana_potion', 'unlock_skill_node', 'allocate_attribute', 'auto_attributes', 'equip_tool', 'unequip_tool'}
+
+
+async def enter_house(pid, p, index):
+    if p.get('_house') is not None or not 0 <= index < len(OBSTACLES):
+        return
+    if p['hp'] <= 0 or p.get('dungeon_active') or expedition(p):
+        return
+    door_x, door_y = interiors.door(OBSTACLES[index])
+    if math.hypot(p['x'] - door_x, p['y'] - door_y) > interiors.DOOR_RANGE:
+        await send(pid, {'type':'notice','text':'Aproxima-te da porta para entrar.'})
+        return
+    p['_house'] = index
+    p['x'], p['y'] = interiors.spawn(index)
+    # Outro herói pode estar parado à entrada: sobe um pouco até haver lugar.
+    for step in range(8):
+        if not blocked(p['x'], p['y'] - step * 24, ignore_id=pid):
+            p['y'] -= step * 24
+            break
+    p['walking'] = False
+    p['facing'] = 'up'
+    p.pop('ready_until', None)
+    await send(pid, {'type':'house_entered', 'room':interiors.payload(index), 'x':p['x'], 'y':p['y']})
+    await broadcast({'type':'state','player':public_player(p)})
+
+
+async def leave_house(pid, p):
+    index = p.pop('_house', None)
+    if index is None:
+        return
+    p['x'], p['y'] = interiors.door(OBSTACLES[index])
+    p['walking'] = False
+    p['facing'] = 'down'
+    await send(pid, {'type':'house_left', 'x':p['x'], 'y':p['y']})
+    await broadcast({'type':'state','player':public_player(p)})
+    save_character(p)
+
 
 def sync_level_mana(p):
     """One additional max MP per level above 1 (1% of base 100 MP)."""
@@ -1122,9 +1207,11 @@ async def cast_extra_skill(pid, p, slot):
 
 async def award_monster_kill(pid, p, m):
     """Award a confirmed kill once, whether from direct damage or burn."""
-    earned_xp = 550 if m['kind']=='guardiao_tempestade' else (350 if m['kind']=='guardiao' else (95 if m['kind']=='sentinela_runica' else (30 if m['kind']=='lobo' else 50)))
+    stats = MONSTER_STATS[m['kind']]
+    earned_xp = stats['xp']
     p['xp']+=earned_xp
-    gold=420 if m['kind']=='guardiao_tempestade' else (250 if m['kind']=='guardiao' else (random.randint(18,32) if m['kind']=='sentinela_runica' else (random.randint(3,8) if m['kind']=='lobo' else random.randint(8,15))))
+    low, high = stats['gold']
+    gold = low if low == high else random.randint(low, high)
     p['gold']+=gold
     item='Marca da Tempestade' if m['kind']=='guardiao_tempestade' else ('Selo das Ruinas' if m['kind']=='guardiao' else ('Lasca de runa' if m['kind']=='sentinela_runica' else ('Pele de lobo' if m['kind']=='lobo' else 'Retalho de tecido')))
     p['inventory'][item]=p['inventory'].get(item,0)+1
@@ -1410,6 +1497,9 @@ async def simulation():
                 if new_phase > m.get('boss_phase', 1):
                     m['boss_phase'] = new_phase
                     m['last_special'] = now  # Fair warning before the next pulse.
+                    if m['kind'] == 'guardiao_tempestade':
+                        # A luta é curta: o pulso da nova fase arranca 2 s depois, não 7 ou 5.
+                        m['last_special'] = now - {2: 5.0, 3: 3.0}[new_phase]
                     await broadcast({'type': 'guardian_phase', 'phase': new_phase,
                                      'x': m['x'], 'y': m['y'],
                                      'text': monster_name(m['kind']).upper() + (' · FASE 2!' if new_phase == 2 else ' · FÚRIA FINAL!')})
@@ -1448,11 +1538,11 @@ async def simulation():
                     m['last_special'] = now
                     hits = []
                     for victim in players.values():
-                        if not victim['name'] or expedition(victim) or victim.get('dungeon_active') or victim.get('hp', 0) <= 0:
+                        if not victim['name'] or expedition(victim) or victim.get('dungeon_active') or victim.get('_house') is not None or victim.get('hp', 0) <= 0:
                             continue
                         if math.hypot(victim['x'] - warning['x'], victim['y'] - warning['y']) > warning['radius']:
                             continue
-                        dealt = max(0, warning['damage'] - bonuses(victim)[1])
+                        dealt = mitigate(warning['damage'], bonuses(victim)[1])
                         victim['hp'] = max(0, victim['hp'] - dealt)
                         hits.append({'target_id': victim['id'], 'target_x': victim['x'], 'target_y': victim['y'], 'damage': dealt})
                         if victim['hp'] == 0:
@@ -1460,7 +1550,7 @@ async def simulation():
                             await send(victim['id'], {'type': 'notice', 'text': f'Foste derrotado pelo pulso do {monster_name(m["kind"])}.' })
                             await broadcast({'type': 'state', 'player': public_player(victim)})
                         await status(victim['id'])
-                    await broadcast({'type': 'guardian_pulse_resolved', 'x': warning['x'], 'y': warning['y'],
+                    await broadcast({'type': 'guardian_pulse_resolved', 'attacker_id': m['id'], 'x': warning['x'], 'y': warning['y'],
                                      'radius': warning['radius'], 'phase': warning['phase'], 'hits': hits})
                 continue
             # Investida do Guardião da Ruína: contra quem o ataca de longe (arco, cajado) ele fecha a
@@ -1471,7 +1561,7 @@ async def simulation():
                     m['dash_warning'] = None
                     m['last_dash'] = now
                     target = players.get(dash['target'])
-                    if 'stun' not in m.get('effects', {}) and target and target['name'] and target['hp'] > 0 and not expedition(target) and not target.get('dungeon_active'):
+                    if 'stun' not in m.get('effects', {}) and target and target['name'] and target['hp'] > 0 and not expedition(target) and not target.get('dungeon_active') and target.get('_house') is None:
                         gap = distance(target, m) - GUARDIAN_DASH_STOP
                         if gap > 0:
                             ux, uy = (target['x'] - m['x']) / max(1., distance(target, m)), (target['y'] - m['y']) / max(1., distance(target, m))
@@ -1486,7 +1576,7 @@ async def simulation():
                 continue
             if 'stun' in m.get('effects', {}):
                 continue
-            nearest = min((p for p in players.values() if p['name'] and not expedition(p) and not p.get('dungeon_active') and p['hp'] > 0),
+            nearest = min((p for p in players.values() if p['name'] and not expedition(p) and not p.get('dungeon_active') and p.get('_house') is None and p['hp'] > 0),
                           key=lambda p: distance(p, m), default=None)
             if nearest is None:
                 continue
@@ -1502,20 +1592,20 @@ async def simulation():
                 step = min(4., dist-24) * (1.35 if m['kind'] in ('guardiao','guardiao_tempestade') and m.get('boss_phase', 1) == 3 else 1.0) * ((0.70 if m['kind'] in ('guardiao','guardiao_tempestade') else 0.45) if 'slow' in m.get('effects', {}) else 1.0)
                 changed = move_monster(m, nearest, step) or changed
             # Guardian: 3 phases; pulse frequency, radius and damage escalate.
-            phase = m.get('boss_phase', 1) if m['kind'] == 'guardiao' else 1
+            phase = m.get('boss_phase', 1) if m['kind'] in ('guardiao', 'guardiao_tempestade') else 1
             pulse_cooldown = {1: 9.0, 2: 7.0, 3: 5.0}[phase]
             pulse_radius = {1: 92.0, 2: 115.0, 3: 135.0}[phase]
             if m['kind'] in ('guardiao', 'guardiao_tempestade') and dist <= pulse_radius and now-m.get('last_special', now) >= pulse_cooldown:
                 charge_seconds = 1.65 if phase == 1 else (1.35 if phase == 2 else 1.10)
                 m['pulse_warning'] = {'x': m['x'], 'y': m['y'], 'radius': pulse_radius,
-                                      'damage': ({1: 34, 2: 44, 3: 54}[phase] if m['kind']=='guardiao_tempestade' else {1: 28, 2: 35, 3: 43}[phase]),
+                                      'damage': MONSTER_STATS[m['kind']]['pulse'][phase - 1],
                                       'phase': phase, 'expires': now + charge_seconds}
-                await broadcast({'type': 'guardian_pulse_warning', 'x': m['x'], 'y': m['y'],
+                await broadcast({'type': 'guardian_pulse_warning', 'attacker_id': m['id'], 'x': m['x'], 'y': m['y'],
                                  'radius': pulse_radius, 'duration': charge_seconds, 'phase': phase})
                 continue
             if dist < (58 if m['kind'] in ('guardiao', 'guardiao_tempestade') else 31) and now-m['last_hit'] >= (({1: 2.3, 2: 1.9, 3: 1.5}[m.get('boss_phase', 1)]) if m['kind'] in ('guardiao', 'guardiao_tempestade') else 1.7):
                 m['last_hit'] = now
-                dealt = max(0, (7 if m['kind']=='lobo' else ((28 if m['kind']=='guardiao_tempestade' else 22) if m['kind'] in ('guardiao','guardiao_tempestade') else (17 if m['kind']=='sentinela_runica' else 11)))-bonuses(nearest)[1])
+                dealt = mitigate(MONSTER_STATS[m['kind']]['damage'], bonuses(nearest)[1])
                 if random.random() < attribute_evasion(nearest):
                     await broadcast({'type':'monster_attack','attacker_id':m['id'], 'target_id':nearest['id'], 'kind':m['kind'], 'x':nearest['x'], 'y':nearest['y'], 'damage':0, 'miss':True, 'attacker_x':m['x'], 'attacker_y':m['y']})
                     continue
@@ -1618,7 +1708,7 @@ async def socket(ws: WebSocket):
         connections[pid], players[pid] = ws, p
         joined = True
         await send(pid, {'type':'welcome','version':VERSION,'id':pid,'players':[public_player(v) for v in players.values()],
-                         'monsters':public_monsters()})
+                         'monsters':public_monsters(), 'house_doors':[interiors.door(r) for r in OBSTACLES]})
         await send(pid, {'type':'notice','text':'Pressiona Z para escolher um heroi existente, ou N para criar um novo.'})
         await status(pid)
         await broadcast({'type':'join','player':public_player(p)})
@@ -1787,6 +1877,28 @@ async def socket(ws: WebSocket):
                 await broadcast({'type':'state','player':public_player(p)})
                 continue
             if not p['name']:
+                continue
+            if p.get('_house') is not None:
+                # Do diário, o histórico e o grupo não mexem no mundo; o resto é lá fora.
+                diary = str(msg.get('action', '')) if kind == 'journal' else ''
+                if kind not in INDOOR_KINDS and not (diary == 'history' or diary.startswith(('accept:', 'invite:', 'disband'))):
+                    await send(pid, {'type':'notice','text':'Sai da casa para fazer isso.'})
+                    continue
+                if kind == 'leave_house':
+                    await leave_house(pid, p)
+                    continue
+                if kind == 'interact':
+                    house = p['_house']
+                    if math.dist((p['x'], p['y']), interiors.npc_position(house)) <= interiors.TALK_RANGE:
+                        _, _, resident, _, _, line = interiors.HOUSES[house]
+                        await send(pid, {'type':'npc','name':resident,'text':line})
+                    else:
+                        await send(pid, {'type':'notice','text':'Aproxima-te do morador para conversar.'})
+                    continue
+            if kind == 'enter_house':
+                index = msg.get('house')
+                if isinstance(index, int) and not isinstance(index, bool):
+                    await enter_house(pid, p, index)
                 continue
             if kind == "adventure":
                 await adventure.handle(sys.modules[__name__],p,msg)
@@ -2153,6 +2265,9 @@ async def socket(ws: WebSocket):
                 p['walking']=mag>.01
                 if abs(dx)>abs(dy): p['facing']='right' if dx>0 else 'left'
                 elif abs(dy)>.01: p['facing']='down' if dy>0 else 'up'
+                if p.get('_house') is not None and p['walking'] and dy >= 0 and interiors.in_exit(p['_house'], p['x'], p['y']):
+                    await leave_house(pid, p)
+                    continue
                 await broadcast({'type':'state','player':public_player(p)})
             elif kind == 'open_chest':
                 # Cooldowns are Unix timestamps, saved per character in SQLite.
@@ -2225,7 +2340,7 @@ async def socket(ws: WebSocket):
                     if mate:
                         now = time.monotonic()
                         p['ready_until'] = now+30
-                        if (expedition(mate) or mate.get('ready_until',0) < now or mate['crypt_quest'] != 'completed'
+                        if (expedition(mate) or mate.get('_house') is not None or mate.get('ready_until',0) < now or mate['crypt_quest'] != 'completed'
                                 or math.hypot(mate['x']-1500,mate['y']-1040)>175):
                             await send(pid,dict(type='notice',text='À espera do par por 30 s. Ambos devem usar K no portal.'))
                             continue

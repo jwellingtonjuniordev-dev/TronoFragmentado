@@ -26,6 +26,10 @@ O cenário procedural está em `tools/procedural/cenario.py` (árvores em `tools
 - Notas finais do 2.º revisor: florido 7, liso 7, bagas 7, erva 7,5, rocha 7,5, chão 8. Ficou por afinar: píxeis soltos no musgo da rocha, contraste da rocha à noite, trilho liso, contorno dos arbustos em algumas fases da câmara (2 testes `expectedFailure`), folhas maiores e bagas variadas.
 - Plano das fases seguintes: `docs/CENARIO_PLANO.md`.
 
+## Interiores das casas (27/12/2026, ainda não publicado)
+
+`tools/procedural/interiores.py` desenha as quatro salas (moradia, oficina, guilda, concelho) e os 21 móveis em `client/assets/procedural/interiores/`. Tamanhos, posições e colisões vêm de `server/interiors.py`: ao mudá-los, voltar a gerar (`python -m tools.procedural.gerar --so interiores`, `--atualizar-referencia`), importar no Godot e rever a decoração da parede, que tem coordenadas próprias no gerador. Estes PNG são carregados diretamente por `client/scripts/interior.gd`, não passam por `ProceduralArt.tex`.
+
 ## Arquivo do trabalho de personagens e itens
 
 Tudo está em `_arquivo/arte_procedural_personagens/`, com os caminhos relativos preservados. Nada foi apagado.

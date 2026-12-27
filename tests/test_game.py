@@ -956,7 +956,7 @@ class Game(unittest.IsolatedAsyncioTestCase):
         with patch.object(game,'monsters',bosses):
             names = {m['kind']:(m['display_name'],m['max_hp']) for m in game.public_monsters()}
         self.assertEqual(names,{'guardiao':('Guardião da Ruína',420),
-                                'guardiao_tempestade':('Guardião do Sino Partido',680)})
+                                'guardiao_tempestade':('Guardião do Sino Partido',2400)})
         self.assertIn('Velkran',game.CRYPT_NAMES[-1])
 
     async def test_guardian_quest_identity(self):
